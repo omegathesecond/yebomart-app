@@ -1,3 +1,4 @@
+import {useSyncStore} from '@/stores/syncStore';
 import {usingOfflineLease} from '@/lib/outboxContext';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -11,6 +12,7 @@ export function TillBanner() {
   const [loaded, setLoaded] = useState(false);
   const [error,setError]=useState('');const [attempt,setAttempt]=useState(0);
   const offline=!navigator.onLine||usingOfflineLease();
+  const lastSyncedAt=useSyncStore(s=>s.lastSyncedAt);
 
   useEffect(() => {
     let active = true;
@@ -23,7 +25,7 @@ export function TillBanner() {
     return () => {
       active = false;
     };
-  }, [offline,attempt]);
+  }, [offline,attempt,lastSyncedAt]);
 
   if(offline)return <div role="status" className="mb-3 px-4 py-2.5 border border-line text-sm text-mute">Cash drawer totals will refresh when the connection returns. Sales can still be saved on this device.</div>;
   if(error)return <div role="alert" className="mb-3 px-4 py-2.5 border border-brick/30 text-sm text-brick">Cash drawer status could not load. {error} <button className="underline" onClick={()=>setAttempt(n=>n+1)}>Retry drawer status</button></div>;

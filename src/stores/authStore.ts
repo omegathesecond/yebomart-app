@@ -218,7 +218,7 @@ export const useAuthStore = create<AuthState>()(
               return;
             }
             if (error || !data) {
-              if (error === NETWORK_ERROR) {
+              if (error === NETWORK_ERROR || response.status!==undefined&&response.status>=500) {
                 if(background&&getSyncContext()&&usingOfflineLease()){useDeviceStore.setState({connectionError:'Connection unavailable. Working from this device’s saved data.'});return;}
                 const grant = await savedSession();
                 if (!isCurrent()) return;
