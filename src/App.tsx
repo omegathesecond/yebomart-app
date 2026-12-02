@@ -181,7 +181,9 @@ function AppRoutes() {
   const wasAuthenticated = useRef(isAuthenticated);
 
   useEffect(() => {
-    loadUser();
+    // The callback owns the pending PKCE exchange. With no access token yet,
+    // loadUser would log out and erase its verifier/state before it can run.
+    if (window.location.pathname !== '/auth/callback') loadUser();
   }, [loadUser]);
 
   // Offline outbox drain. Any sale rung up while offline is queued in Dexie;
