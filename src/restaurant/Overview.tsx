@@ -1,161 +1,46 @@
-import { BusinessInsights } from '@/components/BusinessInsights';
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
-import { useAuthStore } from "@/stores/authStore";
-import { call, money, type Navigation } from "./api";
-import { ErrorMessage, Loading } from "./shared";
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { ShoppingBagIcon, PlusIcon, ArchiveBoxIcon, ArrowRightIcon } from '@heroicons/react/24/outline';
+import { useAuthStore } from '@/stores/authStore';
+import { call, money, type Navigation } from './api';
+import { ErrorMessage, Loading } from './shared';
 interface OverviewData {
   name: string;
   currency: string;
   kitchen: boolean;
   role: string;
-  financial: any;
+  financial: { grossSales: number; totalTransactions: number } | null;
   operational: { status: string; _count: number }[] | null;
-  website: {
-    published: boolean;
-    acceptingOrders: boolean;
-    slug: string;
-  } | null;
+  website: { published: boolean; acceptingOrders: boolean; slug: string } | null;
   navigation: Navigation[];
 }
 export function Overview() {
-  const shop = useAuthStore((s) => s.shop);
+  const shop = useAuthStore(s => s.shop);
   const q = useQuery({
-    queryKey: ["overview", shop?.id],
-    queryFn: () => call<OverviewData>("/workspace/overview"),
+    queryKey: ['overview', shop?.id],
+    queryFn: () => call<OverviewData>('/workspace/overview'),
     refetchInterval: 15000,
   });
   if (q.isPending) return <Loading />;
   if (q.error) return <ErrorMessage error={q.error} />;
   const d = q.data;
-  const f = d.financial;
-  return (
-    <div className="max-w-6xl mx-auto space-y-7">
-      <div>
-        <p className="eyebrow">
-          {d.kitchen ? "Kitchen" : "Your business today"}
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight mt-2">{d.name}</h1>
-        <p className="text-mute mt-2">
-          {d.kitchen
-            ? "Here is what needs preparing. Open the kitchen to keep orders moving."
-            : d.role === "CASHIER"
-              ? "Ready for your shift. Take orders, collect payment and hand over."
-              : "See what needs attention, then get on with your day."}
-        </p>
-      </div>
-      {!d.website &&
-        d.navigation.some((n) => n.href === "/restaurant/setup") && (
-          <section className="bg-ink text-cream p-6 space-y-4">
-            <p className="eyebrow">Start here</p>
-            <h2 className="text-2xl font-semibold">Put your menu to work.</h2>
-            <p className="text-mist">
-              Photograph your menu or a meal, check the details and publish your included
-              website.
-            </p>
-            <Link className="btn btn-primary" to="/restaurant/setup">
-              Set up my restaurant →
-            </Link>
-          </section>
-        )}
-      {d.website && (
-        <div className="bg-ink text-cream p-6 flex flex-wrap gap-5 items-center justify-between">
-          <div>
-            <p className="eyebrow">Restaurant</p>
-            <p className="text-xl mt-2">
-              {d.website.acceptingOrders
-                ? "Your website is taking orders"
-                : d.website.published
-                  ? "Your menu is live. Orders are paused."
-                  : "Finish your menu and open your website"}
-            </p>
-          </div>
-          <Link
-            className="btn btn-primary"
-            to={
-              d.kitchen
-                ? "/restaurant/orders"
-                : d.website.published
-                  ? "/restaurant/orders"
-                  : "/restaurant/setup"
-            }
-          >
-            {d.kitchen
-              ? "Open kitchen"
-              : d.website.published
-                ? "See orders"
-                : "Continue setup"}{" "}
-            →
-          </Link>
-        </div>
-      )}
-      {d.operational && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 border-y border-line">
-          {["NEW", "ACCEPTED", "PREPARING", "READY"].map((status) => (
-            <Link key={status} to="/restaurant/orders" className="py-5 pr-4">
-              <p className="eyebrow">
-                {status === "NEW"
-                  ? "Needs accepting"
-                  : status === "READY"
-                    ? "Ready to collect"
-                    : status.toLowerCase()}
-              </p>
-              <p className="m text-4xl mt-3">
-                {d.operational!.find((r) => r.status === status)?._count ?? 0}
-              </p>
-            </Link>
-          ))}
-        </div>
-      )}
-      {f && (
-        <div className="grid gap-6 sm:grid-cols-3 border-y border-line py-6">
-          <div>
-            <p className="eyebrow">Sales today</p>
-            <p className="text-3xl mt-2">
-              {money(d.currency, Math.round(f.grossSales * 100))}
-            </p>
-          </div>
-          <div>
-            <p className="eyebrow">Transactions</p>
-            <p className="m text-3xl mt-2">{f.totalTransactions}</p>
-          </div>
-          <div>
-            <p className="eyebrow">
-              {f.profitComplete
-                ? "Net profit today"
-                : "Profit needs complete costs"}
-            </p>
-            <p className="text-3xl mt-2">
-              {f.profitComplete
-                ? money(d.currency, Math.round(f.netProfit * 100))
-                : "—"}
-            </p>
-            <p className="text-xs text-mute mt-2">
-              {!f.profitComplete &&
-                "Add ingredient or item costs before relying on profit."}
-            </p>
-          </div>
-        </div>
-      )}
-      {f && d.navigation.some(n => n.href === "/assistant") && <BusinessInsights />}
-      <section>
-        <h2 className="text-lg font-semibold mb-4">Your next step</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {d.navigation
-            .filter((n) => n.href !== "/")
-            .slice(0, d.kitchen ? 1 : 9)
-            .map((n) => (
-              <Link
-                to={n.href}
-                key={n.href}
-                className="flex justify-between border border-line p-5 hover:border-brand"
-              >
-                <span>{n.name}</span>
-                <span>→</span>
-              </Link>
-            ))}
-        </div>
-      </section>
-    </div>
-  );
+  const can = (href: string) => d.navigation.some(n => n.href === href);
+  const actions = [
+    ...(can('/pos') ? [{ href:'/pos', name:'Sell', hint:'Open the till', icon:ShoppingBagIcon, primary:true }] : []),
+    ...(can('/products') ? [{ href:'/products/new', name:'Add product', hint:'Scan, photograph or type', icon:PlusIcon, primary:false }] : []),
+    ...(can('/stock') ? [{ href:'/stock', name:'Check stock', hint:'Count or receive products', icon:ArchiveBoxIcon, primary:false }] : []),
+  ];
+  return <div className="max-w-4xl mx-auto space-y-6">
+    <div><p className="text-sm text-mute">{d.name}</p><h1 className="text-3xl font-semibold mt-1">{d.kitchen ? 'Kitchen' : 'Your shop today'}</h1></div>
+    {d.kitchen ? <Link className="btn btn-primary min-h-16 w-full" to="/restaurant/orders">Open orders <ArrowRightIcon className="h-5 w-5" /></Link> :
+      <div className="grid gap-3 sm:grid-cols-3">{actions.map(a => <Link key={a.href} to={a.href} aria-label={a.name} className={'min-h-28 p-5 border flex flex-col gap-2 transition-colors ' + (a.primary ? 'bg-brand border-brand text-ink hover:bg-brand-hot' : 'bg-cream border-line-strong hover:border-ink')}><a.icon className="h-6 w-6" /><span className="text-xl font-semibold">{a.name}</span><span className="text-sm opacity-75">{a.hint}</span></Link>)}</div>}
+    {d.financial && <section aria-label="Today's sales" className="border-y border-line py-5 flex flex-wrap items-center justify-between gap-5">
+      <div><p className="text-sm text-mute">Sales today</p><p className="text-3xl font-semibold mt-1">{money(d.currency, Math.round(d.financial.grossSales * 100))}</p></div>
+      <p className="text-sm text-mute">{d.financial.totalTransactions} {d.financial.totalTransactions === 1 ? 'sale' : 'sales'}</p>
+      {can('/reports') && <Link className="text-sm underline" to="/reports">View report</Link>}
+    </section>}
+    {d.operational && can('/restaurant/orders') && <Link to="/restaurant/orders" className="block border border-line p-5 space-y-2"><h2 className="font-medium">Restaurant orders</h2><p className="text-sm text-mute">{d.operational.filter(r => ['NEW','ACCEPTED','PREPARING','READY'].includes(r.status)).reduce((n,r)=>n+r._count,0)} orders in progress</p></Link>}
+    {can('/restaurant/setup') && <Link to="/restaurant/setup" className="flex justify-between border border-line p-5 gap-4"><div><h2 className="font-medium">{d.website?.published ? 'Your menu website' : 'Set up your menu'}</h2><p className="text-sm text-mute mt-1">{d.website?.acceptingOrders ? 'Taking orders online' : d.website?.published ? 'Live · online orders paused' : 'Add your dishes and publish when ready'}</p></div><ArrowRightIcon className="h-5 w-5 shrink-0" /></Link>}
+    <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm">{can('/assistant') && <Link className="text-brick underline" to="/assistant">Ask Yebo AI about your business</Link>}<Link className="text-mute underline" to="/more">More business tools</Link></div>
+  </div>;
 }

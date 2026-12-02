@@ -1,14 +1,14 @@
 import { useWorkspace } from "@/restaurant/shared";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { BottomNav } from "./BottomNav";
 import { OfflineIndicator } from "./OfflineIndicator";
 import { LowBalanceBanner } from "./LowBalanceBanner";
-import { AIFloatingButton } from "../ai/AIFloatingButton";
 
 export function Layout() {
   const w = useWorkspace();
+  const location = useLocation();
   return (
     <div className="min-h-screen bg-cream">
       {/* Desktop Sidebar */}
@@ -18,7 +18,7 @@ export function Layout() {
       <div className="md:ml-64">
         <TopBar />
         <OfflineIndicator />
-        {w.data?.role !== "CASHIER" && <LowBalanceBanner />}
+        {w.data?.role !== "CASHIER" && location.pathname === '/assistant' && <LowBalanceBanner />}
 
         <main className="p-4 pb-24 md:pb-6">
           <Outlet />
@@ -28,10 +28,6 @@ export function Layout() {
       {/* Mobile bottom navigation */}
       <BottomNav />
 
-      {/* Floating AI button */}
-      {w.data?.navigation.some((n) => n.href === "/assistant") && (
-        <AIFloatingButton />
-      )}
     </div>
   );
 }

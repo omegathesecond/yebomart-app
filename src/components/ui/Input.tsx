@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { clsx } from 'clsx';
 
@@ -23,9 +23,11 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     rightIcon,
     suffix,
     inputSize = 'md',
-    className, 
+    className, id,
     ...props 
   }, ref) => {
+    const generatedId = useId();
+    const inputId = id || generatedId;
     const sizes = {
       sm: 'py-2 text-sm',
       md: 'py-3',
@@ -37,7 +39,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full">
         {label && (
-          <label className="block text-sm font-medium text-body mb-1.5">
+          <label htmlFor={inputId} className="block text-sm font-medium text-body mb-1.5">
             {label}
           </label>
         )}
@@ -49,6 +51,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           )}
           <input
             ref={ref}
+            id={inputId}
             className={clsx(
               'input',
               sizes[inputSize],
@@ -91,16 +94,19 @@ interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ label, error, options, className, ...props }, ref) => {
+  ({ label, error, options, className, id, ...props }, ref) => {
+    const generatedId = useId();
+    const inputId = id || generatedId;
     return (
       <div className="w-full">
         {label && (
-          <label className="block text-sm font-medium text-body mb-1.5">
+          <label htmlFor={inputId} className="block text-sm font-medium text-body mb-1.5">
             {label}
           </label>
         )}
         <select
           ref={ref}
+          id={inputId}
           className={clsx(
             'select',
             error && 'border-bad focus:border-bad focus:ring-bad/20',

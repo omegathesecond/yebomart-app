@@ -1,3 +1,4 @@
+vi.mock('@/restaurant/shared', () => ({ useWorkspace: () => ({ data: { navigation: [{ href: '/suppliers' }] } }) }));
 vi.mock('@/lib/productPhoto', () => ({ prepareProductPhoto: async (file: File) => file }));
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
@@ -250,9 +251,38 @@ describe('ProductForm optional product payloads', () => {
     updateProduct.mockRejectedValueOnce(new Error('Validation failed'));
     const { container } = render(<ProductForm />);
     await waitFor(() => expect(container.querySelector('input[name="packSize"]')).toHaveValue(6));
-    set(container, 'packSize', '1.5');
+    set(container, 'packSize', '7');
     fireEvent.submit(container.querySelector('form')!);
     await waitFor(() => expect(screen.getByText('Validation failed')).toBeInTheDocument());
-    expect(updateProduct.mock.calls[0][1]).toMatchObject({ packSize: 1.5 });
+    expect(updateProduct.mock.calls[0][1]).toMatchObject({ packSize: 7 });
   });
+});
+
+
+it('starts with four product fields and keeps advanced options closed', () => {
+  const { container } = render(<ProductForm />);
+  expect(container.querySelector('details')).not.toHaveAttribute('open');
+  const coreInputs = [...container.querySelectorAll('form input')].filter(input => !input.closest('details'));
+  expect(coreInputs.map(input => input.getAttribute('name'))).toEqual(['name', 'sellPrice', 'costPrice', 'quantity']);
+  expect(screen.queryByLabelText('Scanner barcode')).not.toBeInTheDocument();
+  expect(getSuppliers).not.toHaveBeenCalled();
+});
+
+it('opens advanced options and explains an invalid pack quantity before saving', async () => {
+  const { container } = render(<ProductForm />);
+  for (const [name,value] of Object.entries({name:'Milk',costPrice:'5',sellPrice:'10',quantity:'2',packPrice:'50',packSize:'1.5'}))
+    fireEvent.change(container.querySelector(`input[name="${name}"]`)!,{target:{name,value}});
+  fireEvent.submit(container.querySelector('form')!);
+  expect(await screen.findByText('Enter a whole pack quantity of at least 1.')).toBeInTheDocument();
+  expect(container.querySelector('details')).toHaveAttribute('open');
+  expect(addProduct).not.toHaveBeenCalled();
+});
+
+it('keeps an explicit zero low-stock threshold when saving the short form', async () => {
+  const { container } = render(<ProductForm />);
+  for (const [name,value] of Object.entries({name:'Milk',costPrice:'5',sellPrice:'10',quantity:'0',reorderAt:'0'}))
+    fireEvent.change(container.querySelector(`input[name="${name}"]`)!,{target:{name,value}});
+  fireEvent.submit(container.querySelector('form')!);
+  await waitFor(()=>expect(addProduct).toHaveBeenCalledTimes(1));
+  expect(addProduct.mock.calls[0][0]).toMatchObject({quantity:0,reorderAt:0});
 });

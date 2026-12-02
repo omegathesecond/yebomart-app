@@ -4,10 +4,11 @@ interface Props {
   onScan: (code: string) => void;
   enabled?: boolean;
   captureKeys?: boolean;
+  autoFocus?: boolean;
 }
 
 /** HID readers arrive as keyboard input, whether paired over Bluetooth or USB. */
-export function ScannerInput({ onScan, enabled = true, captureKeys = true }: Props) {
+export function ScannerInput({ onScan, enabled = true, captureKeys = true, autoFocus = false }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState('');
   const [lastCode, setLastCode] = useState('');
@@ -75,7 +76,7 @@ export function ScannerInput({ onScan, enabled = true, captureKeys = true }: Pro
         <p>If nothing appears, test in Android’s notes app. If it also receives nothing, check the scanner’s mode and pairing. YeboMart cannot confirm a Bluetooth connection until it receives input.</p>
       </div>}
       <div className="flex gap-2">
-        <input ref={input} aria-label="Scanner barcode" type="text" inputMode="none" autoComplete="off" spellCheck={false}
+        <input ref={input} autoFocus={autoFocus} aria-label="Scanner barcode" type="text" inputMode="none" autoComplete="off" spellCheck={false}
           className="input min-w-0 flex-1" placeholder="Tap here, then scan" value={code} disabled={!enabled}
           onChange={(e) => setCode(e.target.value)}
           onKeyDown={(e) => {

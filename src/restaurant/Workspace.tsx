@@ -1,3 +1,4 @@
+import { shopNavigation } from '@/lib/shopNavigation';
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -77,27 +78,15 @@ export function WorkspaceSettings() {
 export function WorkspaceMore() {
   const w = useWorkspace();
   const logout = useAuthStore((s) => s.logout);
-  return (
-    <div className="max-w-3xl">
-      <h1 className="text-2xl font-semibold mb-5">Your business tools</h1>
-      <ErrorMessage error={w.error} />
-      <div className="divide-y divide-line">
-        {w.data?.navigation
-          .filter((n) => n.href !== "/")
-          .map((n) => (
-            <Link
-              key={n.href}
-              to={n.href}
-              className="flex justify-between py-4"
-            >
-              <span>{n.name}</span>
-              <span aria-hidden>→</span>
-            </Link>
-          ))}
-      </div>
-      <button className="btn btn-secondary mt-5" onClick={logout}>
-        Sign out
-      </button>
-    </div>
-  );
+  if (w.isPending) return <Loading />;
+  if (w.error) return <ErrorMessage error={w.error} />;
+  const navigation = shopNavigation(w.data.navigation, w.data.kitchen).more;
+  return <div className="max-w-2xl space-y-6">
+    <div><h1 className="text-2xl font-semibold">More</h1><p className="text-sm text-mute mt-1">The other tools for running your business.</p></div>
+    {[...new Set(navigation.map(n => n.group))].map(group => <section key={group}>
+      <h2 className="text-sm font-medium text-mute mb-2">{group === 'Today' ? 'Sales & cash' : group === 'Manage' ? 'Settings & help' : 'Business'}</h2>
+      <div className="border border-line divide-y divide-line">{navigation.filter(n=>n.group===group).map(n=><Link key={n.href} to={n.href} className="flex justify-between items-center px-4 py-4 hover:bg-sand"><span>{n.name}</span><span aria-hidden>→</span></Link>)}</div>
+    </section>)}
+    <button className="text-sm text-mute underline" onClick={logout}>Sign out</button>
+  </div>;
 }

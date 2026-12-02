@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useInventoryStore } from '@/stores/inventoryStore';
 import { getDefaultCategories, getCategoryAttributes } from '@/data/shopTypes';
 import { api } from '@/api/client';
+import { useWorkspace } from '@/restaurant/shared';
 import { ProductEntry, type ProductEntryDetails } from '@/components/ProductEntry';
 import { prepareProductPhoto } from '@/lib/productPhoto';
 
@@ -19,10 +20,14 @@ export function ProductForm() {
   const [searchParams] = useSearchParams();
   const initialBarcode = (searchParams.get('barcode') || '').slice(0, 128);
   const { shop } = useAuthStore();
+  const workspace = useWorkspace();
+  const canUseSuppliers = !!workspace.data?.navigation.some(n => n.href === '/suppliers');
   const { addProduct, updateProduct } = useInventoryStore();
   
   const isEdit = !!id;
   const [showScanner, setShowScanner] = useState(false);
+  const [moreDetails, setMoreDetails] = useState(false);
+  const [entryBusy, setEntryBusy] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [supplierLinkFailed, setSupplierLinkFailed] = useState(false);
@@ -58,6 +63,10 @@ export function ProductForm() {
   const [customAttributes, setCustomAttributes] = useState<Array<{ key: string; value: string }>>([]);
   
   // Supplier state
+  const [supplierError, setSupplierError] = useState('');
+  const [suppliersLoadedFor, setSuppliersLoadedFor] = useState<string>();
+  const [supplierRetry, setSupplierRetry] = useState(0);
+  const [suppliersChanged, setSuppliersChanged] = useState(false);
   const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedSupplierIds, setSelectedSupplierIds] = useState<Set<string>>(new Set());
 
@@ -126,35 +135,30 @@ export function ProductForm() {
     }
   }, [formData.category, isEdit]);
 
-  // Load suppliers
+  // Optional supplier work loads only when requested, and never replaces a
+  // failed lookup with an apparently successful empty list.
   useEffect(() => {
-    const loadSuppliers = async () => {
+    const key = id || 'new';
+    if (!moreDetails || !canUseSuppliers || suppliersLoadedFor === key) return;
+    let current = true;
+    setSupplierError('');
+    const load = async () => {
       try {
         const response = await api.getSuppliers();
-        setSuppliers(response.data || []);
+        if (!response.data || response.error) throw new Error(response.error || 'Suppliers could not load.');
+        const links = isEdit && id ? await api.getProductSuppliers(id) : null;
+        if (links && (!links.data || links.error)) throw new Error(links.error || 'Product suppliers could not load.');
+        if (!current) return;
+        setSuppliers(response.data);
+        setSelectedSupplierIds(new Set(links?.data?.map(sp => sp.supplier?.id || sp.supplierId) || []));
+        setSuppliersLoadedFor(key);
       } catch (error) {
-        console.error('Failed to load suppliers:', error);
+        if (current) setSupplierError(error instanceof Error ? error.message : 'Suppliers could not load.');
       }
     };
-    loadSuppliers();
-  }, []);
-
-  // Load product's suppliers when editing
-  useEffect(() => {
-    const loadProductSuppliers = async () => {
-      if (isEdit && id) {
-        try {
-          const response = await api.getProductSuppliers(id);
-          if (response.data) {
-            setSelectedSupplierIds(new Set(response.data.map((sp) => sp.supplier?.id || sp.supplierId)));
-          }
-        } catch (error) {
-          console.error('Failed to load product suppliers:', error);
-        }
-      }
-    };
-    loadProductSuppliers();
-  }, [isEdit, id]);
+    void load();
+    return () => { current = false; };
+  }, [moreDetails, canUseSuppliers, id, isEdit, suppliersLoadedFor, supplierRetry]);
 
   const toggleSupplier = (supplierId: string) => {
     const newSet = new Set(selectedSupplierIds);
@@ -164,6 +168,7 @@ export function ProductForm() {
       newSet.add(supplierId);
     }
     setSelectedSupplierIds(newSet);
+    setSuppliersChanged(true);
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -253,9 +258,18 @@ export function ProductForm() {
     if (parseFloat(formData.sellPrice) < parseFloat(formData.costPrice)) {
       newErrors.sellPrice = 'Sell price should be higher than cost price';
     }
-    if (!isEdit && (!formData.quantity || parseInt(formData.quantity) < 0)) {
-      newErrors.quantity = 'Valid quantity is required';
+    if (!isEdit && (!formData.quantity || !Number.isInteger(Number(formData.quantity)) || Number(formData.quantity) < 0)) {
+      newErrors.quantity = 'Enter a whole stock quantity, including 0 if there is none.';
     }
+    if (!formData.reorderAt || !Number.isInteger(Number(formData.reorderAt)) || Number(formData.reorderAt) < 0)
+      newErrors.submit = 'Enter a whole number for the low-stock alert.';
+    for (const [price, quantity, label] of [['wholesalePrice', 'wholesaleMinQty', 'wholesale'], ['packPrice', 'packSize', 'pack']] as const) {
+      if (Boolean(formData[price]) !== Boolean(formData[quantity]))
+        newErrors.submit = `Enter both the ${label} price and quantity, or leave both empty.`;
+      else if (formData[quantity] && (!Number.isInteger(Number(formData[quantity])) || Number(formData[quantity]) < 1))
+        newErrors.submit = `Enter a whole ${label} quantity of at least 1.`;
+    }
+    if (newErrors.submit) setMoreDetails(true);
     
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -264,7 +278,7 @@ export function ProductForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (isUploadingImage || !validate() || !shop) return;
+    if (entryBusy || isUploadingImage || !validate() || !shop) return;
 
     setIsSaving(true);
     // Clear any prior submit error from a previous attempt
@@ -290,7 +304,7 @@ export function ProductForm() {
         sellPrice: parseFloat(formData.sellPrice),
         wholesalePrice: formData.wholesalePrice ? Number(formData.wholesalePrice) : isEdit ? null : undefined,
         wholesaleMinQty: formData.wholesaleMinQty ? Number(formData.wholesaleMinQty) : isEdit ? null : undefined,
-        reorderAt: parseInt(formData.reorderAt) || 10,
+        reorderAt: Number(formData.reorderAt),
         unit: formData.unit,
         // On create, the API's create schema rejects an empty-string
         // imageUrl (must be a valid uri or omitted) — only send it when set.
@@ -315,9 +329,10 @@ export function ProductForm() {
       // failure: the product itself saved, so surface a non-blocking warning
       // rather than failing the whole save (or pretending it fully succeeded).
       let supplierFailed = false;
-      if (productId && selectedSupplierIds.size > 0) {
+      if (productId && canUseSuppliers && (selectedSupplierIds.size > 0 || suppliersChanged)) {
         try {
-          await api.setProductSuppliers(productId, Array.from(selectedSupplierIds));
+          const response = await api.setProductSuppliers(productId, Array.from(selectedSupplierIds));
+          if (!response || response.error) throw new Error(response?.error || 'Supplier links could not be saved.');
         } catch (error) {
           console.error('Failed to save suppliers:', error);
           supplierFailed = true;
@@ -345,15 +360,10 @@ export function ProductForm() {
     }
   };
 
-  // Calculate margin
-  const costPrice = parseFloat(formData.costPrice) || 0;
-  const sellPrice = parseFloat(formData.sellPrice) || 0;
-  const margin = sellPrice > 0 ? ((sellPrice - costPrice) / sellPrice * 100).toFixed(0) : 0;
-
   return (
     <div className="max-w-2xl mx-auto">
       {/* Header */}
-      <div className="flex items-center gap-4 mb-6">
+      <div className="flex items-center gap-4 mb-4">
         <button
           onClick={() => navigate(-1)}
           className="p-2 hover:bg-sand rounded-sharp"
@@ -365,14 +375,45 @@ export function ProductForm() {
             {isEdit ? 'Edit Product' : 'Add Product'}
           </h1>
           <p className="text-mute mt-1">
-            {isEdit ? 'Update product details' : 'Add a new product to your catalog'}
+            {isEdit ? 'Change the details you need.' : 'Name, prices and stock.'}
           </p>
         </div>
       </div>
 
-      {!isEdit && <ProductEntry initialBarcode={initialBarcode} onBarcode={barcode => setFormData(prev => ({ ...prev, barcode }))} onApply={applyEntry} />}
-      <form onSubmit={handleSubmit}>
-        <Card className="space-y-6">
+      {!isEdit && <ProductEntry initialBarcode={initialBarcode} onBarcode={barcode => setFormData(prev => ({ ...prev, barcode }))} onApply={applyEntry} onBusyChange={setEntryBusy} />}
+      <form onSubmit={handleSubmit} onInvalidCapture={e => { const details = (e.target as HTMLElement).closest('details'); if (details) { details.setAttribute('open', ''); setMoreDetails(true); } }}>
+        <Card className="space-y-4">
+            <Input
+              label="Product Name"
+              name="name"
+              value={formData.name}
+              onChange={handleChange}
+              placeholder="e.g., Bread (White)"
+              error={errors.name}
+            />
+            {formData.barcode && <p className="text-xs text-mute">Barcode: {formData.barcode}</p>}
+
+            <div className="grid grid-cols-2 gap-4">
+              <Input label={`Selling price${shop?.currencySymbol ? ` (${shop.currencySymbol})` : ''}`} name="sellPrice" type="number" inputMode="decimal" step="0.01" min="0" value={formData.sellPrice} onChange={handleChange} placeholder="0.00" error={errors.sellPrice} />
+              <Input label={`Cost price${shop?.currencySymbol ? ` (${shop.currencySymbol})` : ''}`}
+                hint="Per item" name="costPrice" type="number" inputMode="decimal" step="0.01" min="0" value={formData.costPrice} onChange={handleChange} placeholder="0.00" error={errors.costPrice} />
+            </div>
+              {isEdit ? (
+                <p className="text-sm text-mute">Change stock from the Stock screen.</p>
+              ) : <Input
+                label="Stock on hand"
+                name="quantity"
+                type="number"
+                min="0"
+                value={formData.quantity}
+                onChange={handleChange}
+                placeholder="0"
+                error={errors.quantity}
+              />}
+
+          <details className="border-t border-line pt-4" open={moreDetails} onToggle={e => setMoreDetails(e.currentTarget.open)}>
+            <summary className="cursor-pointer text-sm font-medium text-mute py-2">More details <span className="font-normal">(optional)</span></summary>
+            <div className="space-y-6 pt-5">
           {/* Photo */}
           <div className="space-y-4">
             <h3 className="font-semibold text-ink">Product Photo</h3>
@@ -439,17 +480,8 @@ export function ProductForm() {
 
           {/* Basic Info */}
           <div className="space-y-4">
-            <h3 className="font-semibold text-ink">Basic Information</h3>
+            <h3 className="font-semibold text-ink">Category & barcode</h3>
 
-            <Input
-              label="Product Name"
-              name="name"
-              value={formData.name}
-              onChange={handleChange}
-              placeholder="e.g., Bread (White)"
-              error={errors.name}
-            />
-            
             <Select
               label="Category"
               name="category"
@@ -581,66 +613,11 @@ export function ProductForm() {
             </div>
           </div>
 
-          {/* Pricing */}
-          <div className="space-y-4">
-            <h3 className="font-semibold text-ink">Pricing</h3>
-            
-            <div className="grid grid-cols-2 gap-4">
-              <Input
-                label="Cost Price (E)"
-                name="costPrice"
-                type="number"
-                step="0.01"
-                min="0"
-                value={formData.costPrice}
-                onChange={handleChange}
-                placeholder="0.00"
-                error={errors.costPrice}
-              />
-              
-              <Input
-                label="Sell Price (E)"
-                name="sellPrice"
-                type="number"
-                step="0.01"
-                min="0"
-                value={formData.sellPrice}
-                onChange={handleChange}
-                placeholder="0.00"
-                error={errors.sellPrice}
-              />
-            </div>
-            
-            {sellPrice > 0 && (
-              <div className="p-3 bg-shade/30 rounded-sharp">
-                <div className="flex justify-between items-center">
-                  <span className="text-mute">Profit per unit</span>
-                  <span className="font-semibold text-ok">
-                    E{(sellPrice - costPrice).toFixed(2)} ({margin}% margin)
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-
           {/* Stock */}
           <div className="space-y-4">
             <h3 className="font-semibold text-ink">Stock</h3>
             
             <div className="grid grid-cols-2 gap-4">
-              {isEdit ? (
-                <p className="text-sm text-ink-muted">Use Stock Adjustments to add or remove stock.</p>
-              ) : <Input
-                label="Initial Quantity"
-                name="quantity"
-                type="number"
-                min="0"
-                value={formData.quantity}
-                onChange={handleChange}
-                placeholder="0"
-                error={errors.quantity}
-              />}
-              
               <Input
                 label="Reorder At"
                 name="reorderAt"
@@ -661,9 +638,7 @@ export function ProductForm() {
               options={[
                 { value: 'each', label: 'Each' },
                 { value: 'kg', label: 'Kilogram (kg)' },
-                { value: 'g', label: 'Gram (g)' },
-                { value: 'L', label: 'Litre (L)' },
-                { value: 'ml', label: 'Millilitre (ml)' },
+                { value: 'litre', label: 'Litre (L)' },
                 { value: 'pack', label: 'Pack' },
                 { value: 'box', label: 'Box' }
               ]}
@@ -737,7 +712,7 @@ export function ProductForm() {
                 label="Pack Size"
                 name="packSize"
                 type="number"
-                min="2"
+                min="1"
                 value={formData.packSize}
                 onChange={handleChange}
                 placeholder="e.g., 6"
@@ -780,7 +755,8 @@ export function ProductForm() {
           </div>
 
           {/* Suppliers (Optional) */}
-          {suppliers.length > 0 && (
+          {supplierError && <div role="alert" className="text-sm text-bad"><p>{supplierError}</p><button type="button" className="underline" onClick={() => setSupplierRetry(n => n + 1)}>Retry suppliers</button></div>}
+          {canUseSuppliers && suppliers.length > 0 && (
             <div className="space-y-4">
               <div>
                 <h3 className="font-semibold text-ink flex items-center gap-2">
@@ -826,6 +802,8 @@ export function ProductForm() {
             </div>
           )}
 
+            </div>
+          </details>
           {/* Submit error */}
           {errors.submit && (
             <div
@@ -840,18 +818,10 @@ export function ProductForm() {
           {/* Actions */}
           <div className="flex gap-3 pt-4 border-t border-line">
             <Button
-              type="button"
-              variant="secondary"
-              onClick={() => navigate(-1)}
-              className="flex-1"
-            >
-              Cancel
-            </Button>
-            <Button
               type="submit"
               variant="primary"
               isLoading={isSaving}
-              disabled={isUploadingImage}
+              disabled={isUploadingImage || entryBusy}
               className="flex-1"
             >
               {isEdit ? 'Update Product' : 'Add Product'}
