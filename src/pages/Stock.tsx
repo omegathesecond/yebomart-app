@@ -214,7 +214,8 @@ export function Stock() {
       setTimeout(() => setShowSuccess(false), 2000);
 
       // Reload data
-      if (shop) loadAll(shop.id);
+      if (shop) await loadAll(shop.id);
+      await loadSuggestions();
     } catch (e) {
       console.error('Failed to receive stock:', e);
       setReceiveErrors({ submit: e instanceof Error ? e.message : 'Failed to receive stock. Please try again.' });
@@ -257,11 +258,12 @@ export function Stock() {
       const finalQty = adjustDirection === 'remove' ? -qty : qty;
       
       // Call API directly for adjustment types
-      await api.adjustStock(adjustProduct, {
+      const adjusted = await api.adjustStock(adjustProduct, {
         type: adjustType,
         quantity: finalQty,
         note: adjustNote
       });
+      if (adjusted.error || !adjusted.data) throw new Error(adjusted.error || 'Stock adjustment was not confirmed.');
       
       setShowAdjust(false);
       setAdjustProduct('');
@@ -274,10 +276,11 @@ export function Stock() {
       setTimeout(() => setShowSuccess(false), 2000);
       
       // Reload data
-      if (shop) loadAll(shop.id);
+      if (shop) await loadAll(shop.id);
+      await loadSuggestions();
     } catch (e) {
       console.error('Failed to adjust stock:', e);
-      setAdjustErrors({ submit: 'Failed to adjust stock. Please try again.' });
+      setAdjustErrors({ submit: e instanceof Error ? e.message : 'Failed to adjust stock. Please try again.' });
     }
     setIsAdjusting(false);
   };
