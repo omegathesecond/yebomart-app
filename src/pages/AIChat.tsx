@@ -44,6 +44,14 @@ const QUICK_ACTIONS = [
   { label: 'Best sellers', prompt: 'What are my best selling products this week?' },
 ];
 
+function ReplyText({ content }: { content: string }) {
+  const inline = (line: string) => line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
+    part.startsWith('**') ? <strong key={i}>{part.slice(2, -2)}</strong> : part.startsWith('`') ? <span key={i} className="m">{part.slice(1, -1)}</span> : part);
+  return <div className="space-y-2">{content.split('\n').map((line, i) =>
+    /^#{1,6} /.test(line) ? <p className="font-semibold mt-3" key={i}>{inline(line.replace(/^#{1,6} /, ''))}</p> :
+    line.trim() ? <p key={i}>{inline(line.replace(/^\* /, '• '))}</p> : null)}</div>;
+}
+
 export function AIChat() {
   const { shop } = useAuthStore();
   // Non-blocking feedback channel — replaces native alert() so the chat UI
@@ -80,7 +88,7 @@ export function AIChat() {
     if (!window.speechSynthesis) { showToast('Spoken replies are unavailable on this device.', 'error'); return; }
     window.speechSynthesis.cancel();
     if (speaking === message.id) { setSpeaking(null); return; }
-    const utterance = new SpeechSynthesisUtterance(message.content);
+    const utterance = new SpeechSynthesisUtterance(message.content.replace(/^#{1,6} /gm, '').replace(/\*\*|`/g, ''));
     utterance.lang = 'en-GB';
     utterance.onend = () => setSpeaking(null);
     utterance.onerror = (event) => {
@@ -290,7 +298,7 @@ export function AIChat() {
                     <span>Couldn't get a reply</span>
                   </div>
                 )}
-                <p className="whitespace-pre-wrap">{message.content}</p>
+                <ReplyText content={message.content} />
                 {message.reviewActions?.map((action, n) => action.to === '/stock' && <Link key={n} className="btn btn-primary mt-3 min-h-11" to={action.to} state={action.state}>{action.label}</Link>)}
                 {message.toolsUsed?.length ? <p className="text-xs text-mute mt-3">Checked: {message.toolsUsed.map(t => t.replace('yebomart.', '').replaceAll('_', ' ')).join(' · ')}</p> : null}
                 {message.role === 'assistant' && message.id !== 'welcome' && !message.isError && <button type="button" className="flex items-center gap-2 text-xs underline min-h-11 mt-1" onClick={() => readReply(message)}>
