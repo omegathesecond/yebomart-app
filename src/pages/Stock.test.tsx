@@ -1,0 +1,30 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, it, expect, vi } from 'vitest';
+const m = vi.hoisted(() => ({ load: vi.fn(), receive: vi.fn(), reorder: vi.fn(), adjust: vi.fn() }));
+const shop = { id: 's1', currency: 'SZL' };
+const product = { id: 'p1', name: 'Milk', quantity: 10, reorderAt: 5, costPrice: 5, sellPrice: 15, unit: 'each', trackStock: true };
+vi.mock('@/stores/authStore', () => ({ useAuthStore: () => ({ shop }) }));
+vi.mock('@/stores/inventoryStore', () => ({ useInventoryStore: () => ({ products: [product], stockLogs: [], loadAll: m.load, receiveStock: m.receive }) }));
+vi.mock('@/api/client', () => ({ default: { getReorderSuggestions: m.reorder, adjustStock: m.adjust } }));
+import { Stock } from './Stock';
+beforeEach(() => { vi.clearAllMocks(); m.reorder.mockResolvedValue({ data: { items: [] } }); m.receive.mockResolvedValue(undefined); m.load.mockResolvedValue(undefined); });
+const renderDraft = (mode: 'receive' | 'adjust') => render(<MemoryRouter initialEntries={[{ pathname: '/stock', state: { [mode === 'receive' ? 'openReceive' : 'openAdjust']: true, stockDraft: { productId: 'p1', quantity: 5, costPrice: 6, direction: 'remove', note: 'QA count' } } }]}><Stock /></MemoryRouter>);
+it('keeps a rejected AI-prepared adjustment in review and shows the actual error', async () => {
+  m.adjust.mockResolvedValue({ error: 'Stock changed; count again.' });
+  renderDraft('adjust');
+  const actions = await screen.findAllByRole('button', { name: 'Remove Stock', exact: true });
+  fireEvent.click(actions[actions.length - 1]);
+  expect(await screen.findByText('Stock changed; count again.')).toBeInTheDocument();
+  expect(screen.queryByText('Stock received successfully!')).toBeNull();
+  expect(screen.getAllByRole('button', { name: 'Remove Stock', exact: true }).length).toBeGreaterThan(0);
+});
+it('does not apply a receipt until review is confirmed and refreshes reorder evidence afterward', async () => {
+  renderDraft('receive');
+  await waitFor(() => expect(m.reorder).toHaveBeenCalledOnce());
+  expect(m.receive).not.toHaveBeenCalled();
+  const buttons = screen.getAllByRole('button', { name: 'Receive Stock', exact: true });
+  fireEvent.click(buttons[buttons.length - 1]);
+  await waitFor(() => expect(m.receive).toHaveBeenCalledWith('p1', 5, 'QA count', 6));
+  await waitFor(() => expect(m.reorder).toHaveBeenCalledTimes(2));
+});

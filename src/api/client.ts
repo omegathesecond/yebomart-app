@@ -636,10 +636,18 @@ class ApiClient {
     return { error: response.error || 'Login failed', details: response.details };
   }
 
-  async getMe(token?: string) {
-    return this.request<{ user: User; shop: Shop; subscription: Subscription }>(
+  async getMe(token?: string): Promise<ApiResponse<{ user: User; shop: Shop; subscription: Subscription | null }>> {
+    const response = await this.request<{ shop: Shop; role?: string; user?: User; subscription?: Subscription }>(
       '/api/auth/me', {}, { token },
     );
+    if (!response.data) return { ...response, data: undefined };
+    const { shop, role, user, subscription } = response.data;
+    if (!shop?.id || (!user && role !== 'OWNER')) return { error: 'Sign-in returned an incomplete business profile.' };
+    const normalized = user ? { ...user, shopId: shop.id, role: user.role.toLowerCase() as User['role'] } : {
+      id: shop.id, shopId: shop.id, name: shop.ownerName, phone: shop.ownerPhone,
+      role: 'owner' as const, pin: '', isActive: true, createdAt: shop.createdAt,
+    };
+    return { ...response, data: { shop, user: normalized, subscription: subscription ?? null } };
   }
 
   // ── Notification settings ─────────────────────────────────────────────
@@ -920,6 +928,8 @@ class ApiClient {
       message?: string;
       suggestions?: string[];
       assistantName?: string;
+      toolsUsed?: string[];
+      reviewActions?: { label: string; to: string; state: unknown }[];
     }>('/api/ai/chat', {
       method: 'POST',
       body: JSON.stringify({ message, context }),

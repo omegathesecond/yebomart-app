@@ -532,6 +532,7 @@ export function ProductForm() {
               </label>
               <div className="flex gap-2">
                 <Input
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
                   name="barcode"
                   value={formData.barcode}
                   onChange={handleChange}

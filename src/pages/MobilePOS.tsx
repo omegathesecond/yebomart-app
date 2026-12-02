@@ -1,3 +1,4 @@
+import { ScannerInput } from '@/components/scanner/ScannerInput';
 import { getErrorMessage } from '@/utils/errorMessages';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -38,6 +39,7 @@ export function MobilePOS() {
   const [showSearchResults, setShowSearchResults] = useState(false);
   // Customer attachment — required before a CREDIT ("on the book") sale.
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
+  const [cameraEnabled, setCameraEnabled] = useState(false);
   const [flashlightOn, setFlashlightOn] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [scannerError, setScannerError] = useState<string | null>(null);
@@ -107,8 +109,20 @@ export function MobilePOS() {
     }, 2000);
   }, [getProductByBarcode, addItem]);
 
-  // Initialize barcode scanner
+  const handleHardwareScan = (barcode: string) => {
+    // Separate physical triggers must count, even on the same barcode. Camera
+    // frame debouncing is deliberately confined to handleBarcodeScan.
+    const product = getProductByBarcode(barcode);
+    if (!product) { showError(`Product not found: ${barcode}`); return; }
+    const inCart = items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0);
+    if (product.trackStock !== false && inCart >= product.quantity) { showError(`${product.name} has no more available stock`); return; }
+    addItem(product);
+    setScanFeedback({ type: 'success', message: `Added: ${product.name}` });
+  };
+
+  // Camera is opt-in: paired HID readers do not require camera permission.
   useEffect(() => {
+    if (!cameraEnabled) return;
     let mounted = true;
     let scanner: Html5Qrcode | null = null;
 
@@ -164,7 +178,7 @@ export function MobilePOS() {
         scanner.stop().catch(() => {});
       }
     };
-  }, [handleBarcodeScan]);
+  }, [handleBarcodeScan, cameraEnabled]);
 
   // Toggle flashlight
   const toggleFlashlight = async () => {
@@ -315,9 +329,16 @@ export function MobilePOS() {
   const totalItemsCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
-    <div className="h-screen flex flex-col bg-cream overflow-hidden">
+    <div className="h-dvh flex flex-col bg-cream overflow-hidden">
+      <header className="flex items-center gap-3 border-b border-line px-3 py-2 shrink-0">
+        <button type="button" aria-label="Back to the till" className="min-h-11 min-w-11 grid place-items-center" onClick={() => navigate('/pos')}><ArrowLeftIcon className="w-5 h-5" /></button>
+        <div><p className="font-semibold text-sm">Scan & sell</p><p className="text-xs text-mute">{shop?.name}</p></div>
+      </header>
+      <ScannerInput onScan={handleHardwareScan} enabled={!isProcessing && !showCashModal && !showReceipt && !showCustomerPicker} />
+      <button className="btn btn-secondary min-h-11 shrink-0" type="button" onClick={() => { setCameraEnabled(!cameraEnabled); setScannerError(null); }}>{cameraEnabled ? 'Turn camera off' : 'Use camera instead'}</button>
+      {scanFeedback && !cameraEnabled && <div role={scanFeedback.type === 'error' ? 'alert' : 'status'} className={`px-4 py-2 text-sm shrink-0 ${scanFeedback.type === 'error' ? 'bg-bad/10 text-bad' : 'bg-ok/10 text-ok'}`}>{scanFeedback.message}</div>}
       {/* Scanner Section - ~25% of screen */}
-      <div className="on-ink relative h-[28vh] min-h-[180px] shrink-0 bg-ink-2">
+      <div className={`on-ink relative h-[28vh] min-h-[180px] shrink-0 bg-ink-2 ${cameraEnabled ? '' : 'hidden'}`}>
         {/* Scanner container */}
         <div
           ref={scannerContainerRef}

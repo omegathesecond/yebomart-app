@@ -15,10 +15,10 @@ export default defineConfig({
         name: 'YeboMart - Smart Shop Management',
         short_name: 'YeboMart',
         description: 'AI-powered shop management for Eswatini',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        theme_color: '#f36b32',
+        background_color: '#faf6ee',
         display: 'standalone',
-        orientation: 'portrait',
+        orientation: 'any',
         scope: '/',
         start_url: '/',
         icons: [

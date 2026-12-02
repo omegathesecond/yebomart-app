@@ -100,15 +100,17 @@ export const useAuthStore = create<AuthState>()(
           if (error || !data) {
             return { success: false, error: error ?? 'Sign-in failed' };
           }
-          setSyncContext({ principalId: verifiedOwnerId(accessToken), mode: 'owner', shopId: data.shop.id }, accessToken);
-          set({
-            user: null,
-            shop: data.shop,
-            isAuthenticated: true,
-            isLoading: false,
-            authMode: 'owner',
-          });
-          syncShopLocale(data.shop);
+          // Hydrate the same authoritative profile used on reload, including
+          // owner identity, currency and VAT before the till becomes usable.
+          const profile = await api.getMe(accessToken);
+          if (!isCurrent()) return { success: false, error: 'Sign-in was cancelled' };
+          if (profile.error || !profile.data || profile.data.shop.id !== data.shop.id) {
+            return { success: false, error: profile.error || 'Could not load your business profile. Please sign in again.' };
+          }
+          setSyncContext({ principalId: verifiedOwnerId(accessToken), mode: 'owner', shopId: profile.data.shop.id }, accessToken);
+          set({ user: profile.data.user, shop: profile.data.shop, subscription: profile.data.subscription,
+            isAuthenticated: true, isLoading: false, authMode: 'owner' });
+          syncShopLocale(profile.data.shop);
           resumeSync();
           return { success: true, isNewShop: data.isNewShop };
         },

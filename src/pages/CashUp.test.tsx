@@ -37,7 +37,7 @@ describe('saved cash-ups', () => {
     await screen.findByText('View Z-report');
     fireEvent.change(screen.getByLabelText('Opened from'), { target: { value: '2026-08-01' } });
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'OPEN' } });
-    await waitFor(() => expect(api.getCashSessionHistory).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, status: 'OPEN', from: expect.stringContaining('2026-08-01') })));
+    await waitFor(() => expect(api.getCashSessionHistory).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, status: 'OPEN', from: new Date('2026-08-01T00:00:00').toISOString() })));
   });
   it('shows empty results only after loading succeeds', async () => {
     let resolve!: (value: Awaited<ReturnType<typeof api.getCashSessionHistory>>) => void;

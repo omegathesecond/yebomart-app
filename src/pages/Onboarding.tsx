@@ -565,7 +565,7 @@ export function Onboarding() {
                   defaultCountryCode={phoneCountryCode}
                   placeholder="Phone number"
                   error={fieldErrors.ownerPhone}
-                  hint={!fieldErrors.ownerPhone ? "We'll send daily reports here via WhatsApp" : undefined}
+                  hint={!fieldErrors.ownerPhone ? "You can choose report subscriptions after setup" : undefined}
                 />
               </>
             )}
@@ -580,8 +580,8 @@ export function Onboarding() {
 
             {!isNewShop && (
               <p className="text-xs text-mute px-1">
-                Next, you'll verify your phone number with YeboID. Your daily
-                WhatsApp reports will go to that number.
+                Next, you'll verify your phone number with YeboID. After setup,
+                you can choose whether to receive reports.
               </p>
             )}
 

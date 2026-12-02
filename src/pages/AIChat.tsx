@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   PaperAirplaneIcon,
   MicrophoneIcon,
@@ -8,6 +8,7 @@ import {
   LightBulbIcon,
   BoltIcon,
   ExclamationTriangleIcon,
+  SpeakerWaveIcon,
 } from '@heroicons/react/24/outline';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -27,14 +28,29 @@ interface Message {
   // network drop). Rendered as a visible error state — never as a normal reply
   // — so genuine failures are never mistaken for in-character answers.
   isError?: boolean;
+  toolsUsed?: string[];
+  reviewActions?: { label: string; to: string; state: unknown }[];
 }
 
 const QUICK_ACTIONS = [
+  { label: 'What to restock', prompt: 'Check low stock and sales velocity. What should I restock for the next 7 days, in what quantities, and what will it cost?' },
+  { label: 'Slow stock', prompt: 'Which inventory is tying up my cash? Check slow stock and tell me what to review.' },
+  { label: 'Stock value', prompt: 'What is my inventory worth at cost and retail? Tell me if any costs are missing.' },
+  { label: 'Supplier orders', prompt: 'What purchase orders are still waiting for stock to arrive? Check the received quantities.' },
+
   { label: 'Sales today', prompt: 'How are my sales doing today?' },
   { label: 'Low stock', prompt: 'Which products are running low on stock?' },
   { label: 'Tips', prompt: 'Give me some tips to improve my shop' },
   { label: 'Best sellers', prompt: 'What are my best selling products this week?' },
 ];
+
+function ReplyText({ content }: { content: string }) {
+  const inline = (line: string) => line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
+    part.startsWith('**') ? <strong key={i}>{part.slice(2, -2)}</strong> : part.startsWith('`') ? <span key={i} className="m">{part.slice(1, -1)}</span> : part);
+  return <div className="space-y-2">{content.split('\n').map((line, i) =>
+    /^#{1,6} /.test(line) ? <p className="font-semibold mt-3" key={i}>{inline(line.replace(/^#{1,6} /, ''))}</p> :
+    line.trim() ? <p key={i}>{inline(line.replace(/^\* /, '• '))}</p> : null)}</div>;
+}
 
 export function AIChat() {
   const { shop } = useAuthStore();
@@ -42,7 +58,19 @@ export function AIChat() {
   // never freezes. Failures stay loud (error toasts).
   const { toast, showToast, dismissToast } = useToast();
   const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState('');
+  const [searchParams] = useSearchParams();
+  const [input, setInput] = useState(searchParams.get('ask') || '');
+  const [tools, setTools] = useState<{ name: string; description: string }[]>([]);
+  const [toolsError, setToolsError] = useState('');
+  useEffect(() => {
+    let active = true;
+    api.request<{tools: {name: string; description: string}[]}>('/api/ai/tools').then(r => {
+      if (!active) return;
+      if (r.error || !r.data) setToolsError(r.error || 'Could not load business tools.');
+      else setTools(r.data.tools);
+    }).catch(() => { if (active) setToolsError('Could not load business tools.'); });
+    return () => { active = false; };
+  }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   // Set when an AI call returns 402 INSUFFICIENT_CREDITS — surfaces an
@@ -50,6 +78,26 @@ export function AIChat() {
   const [outOfCredits, setOutOfCredits] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const recognitionRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
+  const [speaking, setSpeaking] = useState<string | null>(null);
+  useEffect(() => () => {
+    recognitionRef.current?.abort();
+    window.speechSynthesis?.cancel();
+  }, []);
+  const readReply = (message: Message) => {
+    if (!window.speechSynthesis) { showToast('Spoken replies are unavailable on this device.', 'error'); return; }
+    window.speechSynthesis.cancel();
+    if (speaking === message.id) { setSpeaking(null); return; }
+    const utterance = new SpeechSynthesisUtterance(message.content.replace(/^#{1,6} /gm, '').replace(/\*\*|`/g, ''));
+    utterance.lang = 'en-GB';
+    utterance.onend = () => setSpeaking(null);
+    utterance.onerror = (event) => {
+      setSpeaking(null);
+      if (event.error !== 'interrupted' && event.error !== 'canceled') showToast('Could not read this reply aloud. Check this device’s speech settings.', 'error');
+    };
+    setSpeaking(message.id);
+    window.speechSynthesis.speak(utterance);
+  };
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -65,7 +113,7 @@ export function AIChat() {
       setMessages([{
         id: 'welcome',
         role: 'assistant',
-        content: `Hello! I'm ${shop.assistantName || 'Yebo'}, your shop assistant.\n\nI can help you with:\n• Checking sales and inventory\n• Stock predictions\n• Business insights\n• Product suggestions\n\nHow can I help you today?`,
+        content: `Hello! I'm ${shop.assistantName || 'Yebo'}, your shop assistant.\n\nI can help you with:\n• Checking sales and inventory\n• Restocking from recorded sales\n• Business insights\n• Product suggestions\n\nHow can I help you today?`,
         timestamp: new Date()
       }]);
     }
@@ -90,11 +138,13 @@ export function AIChat() {
       const { data, error, code, status } = await api.chat(messageText);
 
       let responseContent: string;
+      const toolsUsed = data?.toolsUsed;
       let isError = false;
       if (error) {
         if (code === INSUFFICIENT_CREDITS || status === 402) {
           // Out of credits — flip the CTA on and refresh the shared balance so
           // the low-balance banner reflects reality too. Never silently fail.
+          isError = true;
           setOutOfCredits(true);
           useBillingStore.getState().fetchBalance();
           responseContent =
@@ -124,7 +174,9 @@ export function AIChat() {
         role: 'assistant',
         content: responseContent,
         timestamp: new Date(),
-        isError
+        isError,
+        toolsUsed,
+        reviewActions: data?.reviewActions
       };
 
       setMessages(prev => [...prev, assistantMessage]);
@@ -159,7 +211,9 @@ export function AIChat() {
       onstart: () => void;
       onend: () => void;
       onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-      onerror: () => void;
+      onerror: (event: { error: string }) => void;
+      stop: () => void;
+      abort: () => void;
       start: () => void;
     };
     const speechWindow = window as Window & {
@@ -167,7 +221,10 @@ export function AIChat() {
       webkitSpeechRecognition?: new () => Recognition;
     };
     const SpeechRecognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
     const recognition = new SpeechRecognition();
+    recognitionRef.current?.abort();
+    recognitionRef.current = recognition;
     
     recognition.lang = 'en-US';
     recognition.continuous = false;
@@ -181,11 +238,12 @@ export function AIChat() {
       setInput(transcript);
     };
 
-    recognition.onerror = () => {
+    recognition.onerror = (event) => {
       setIsListening(false);
+      if (event.error !== 'aborted') showToast(event.error === 'not-allowed' ? 'Microphone access was denied. Allow it in Chrome settings, then try again.' : 'Could not hear you. Check your microphone and connection, then try again.', 'error');
     };
-
-    recognition.start();
+    try { recognition.start(); }
+    catch { setIsListening(false); showToast('Voice input could not start. Please try again.', 'error'); }
   };
 
   const formatTime = (date: Date) => {
@@ -207,10 +265,16 @@ export function AIChat() {
           <h1 className="text-xl font-bold text-ink">
             {shop?.assistantName || 'Yebo'} AI
           </h1>
-          <p className="text-sm text-mute">Your smart shop assistant</p>
+          <p className="text-sm text-mute">Powered by Yebo AI · your business tools</p>
         </div>
       </div>
 
+      <details className="border border-line p-3 mb-3 shrink-0">
+        <summary className="cursor-pointer text-sm font-medium min-h-8">{tools.length ? `${tools.length} YeboMart business tools` : 'Your business tools'} · inventory, sales & operations</summary>
+        {toolsError && <p role="alert" className="text-bad text-sm mt-2">{toolsError}</p>}
+        <p className="text-xs text-mute my-3">Tools read only this business and can prepare stock drafts for your review. Ask a question to choose the right records; stock changes, orders and payments stay in their existing review screens.</p>
+        <div className="max-h-52 overflow-auto grid sm:grid-cols-2 gap-3">{tools.map(t => <div key={t.name}><p className="text-sm font-semibold capitalize">{t.name.replace('yebomart.', '').replaceAll('_', ' ')}</p><p className="text-xs text-mute mt-1">{t.description}</p></div>)}</div>
+      </details>
       {/* Messages */}
       <Card className="flex-1 overflow-hidden flex flex-col">
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -234,7 +298,12 @@ export function AIChat() {
                     <span>Couldn't get a reply</span>
                   </div>
                 )}
-                <p className="whitespace-pre-wrap">{message.content}</p>
+                <ReplyText content={message.content} />
+                {message.reviewActions?.map((action, n) => action.to === '/stock' && <Link key={n} className="btn btn-primary mt-3 min-h-11" to={action.to} state={action.state}>{action.label}</Link>)}
+                {message.toolsUsed?.length ? <p className="text-xs text-mute mt-3">Checked: {message.toolsUsed.map(t => t.replace('yebomart.', '').replaceAll('_', ' ')).join(' · ')}</p> : null}
+                {message.role === 'assistant' && message.id !== 'welcome' && !message.isError && <button type="button" className="flex items-center gap-2 text-xs underline min-h-11 mt-1" onClick={() => readReply(message)}>
+                  <SpeakerWaveIcon className="w-4 h-4" />{speaking === message.id ? 'Stop reading' : 'Read aloud'}
+                </button>}
                 <p className={`text-xs mt-1 ${
                   message.role === 'user'
                     ? 'text-brick'
@@ -304,7 +373,8 @@ export function AIChat() {
         <div className="p-4 border-t border-line">
           <div className="flex items-center gap-2">
             <button
-              onClick={isListening ? () => {} : startVoiceInput}
+              aria-label={isListening ? 'Stop listening' : 'Ask by voice'}
+              onClick={isListening ? () => recognitionRef.current?.stop() : startVoiceInput}
               className={`p-3 rounded-sharp transition-colors ${
                 isListening 
                   ? 'bg-bad text-cream animate-pulse' 
@@ -325,10 +395,11 @@ export function AIChat() {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
               placeholder="Ask anything about your shop..."
-              className="flex-1 px-4 py-3 bg-shade/50 border border-line-strong rounded-sharp text-ink placeholder-mist focus:outline-none focus:border-ink"
+              className="min-w-0 flex-1 px-4 py-3 bg-shade/50 border border-line-strong rounded-sharp text-ink placeholder-mist focus:outline-none focus:border-ink"
             />
 
             <Button
+              aria-label="Send question"
               onClick={() => handleSend()}
               disabled={!input.trim() || isLoading}
               className="p-3"
