@@ -1,7 +1,8 @@
+import { prepareProductPhoto } from "@/lib/productPhoto";
 import { useEffect, useRef, useState } from "react";
 import { call, money, type MenuItem, type PublicMenu } from "./api";
 import { ErrorMessage } from "./shared";
-import { DishPhoto, prepareDishPhoto, usePhotoPreview } from "./photos";
+import { DishPhoto, usePhotoPreview } from "./photos";
 export interface MenuSuggestion {
   productId: string;
   quantity: number;
@@ -217,7 +218,7 @@ export function MenuAssistant({
                 setPreparing(true);
                 setError(null);
                 try {
-                  setPhoto(await prepareDishPhoto(value));
+                  setPhoto(await prepareProductPhoto(value));
                   onClearFocus();
                 } catch (e) {
                   setError(e);

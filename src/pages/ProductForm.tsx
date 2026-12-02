@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeftIcon, QrCodeIcon, CheckIcon, PlusIcon, XMarkIcon, BuildingStorefrontIcon, ExclamationTriangleIcon, PhotoIcon } from '@heroicons/react/24/outline';
 import { formatCurrency } from '@/types';
 import { Button } from '@/components/ui/Button';
@@ -10,10 +10,14 @@ import { useAuthStore } from '@/stores/authStore';
 import { useInventoryStore } from '@/stores/inventoryStore';
 import { getDefaultCategories, getCategoryAttributes } from '@/data/shopTypes';
 import { api } from '@/api/client';
+import { ProductEntry, type ProductEntryDetails } from '@/components/ProductEntry';
+import { prepareProductPhoto } from '@/lib/productPhoto';
 
 export function ProductForm() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const initialBarcode = (searchParams.get('barcode') || '').slice(0, 128);
   const { shop } = useAuthStore();
   const { addProduct, updateProduct } = useInventoryStore();
   
@@ -26,7 +30,7 @@ export function ProductForm() {
   const [formData, setFormData] = useState({
     name: '',
     category: '',
-    barcode: '',
+    barcode: id ? '' : initialBarcode,
     costPrice: '',
     sellPrice: '',
     wholesalePrice: '',
@@ -170,6 +174,29 @@ export function ProductForm() {
     }
   };
 
+  const applyEntry = async (details: ProductEntryDetails, photo?: File) => {
+    if (formData.barcode && details.barcode && formData.barcode.padStart(14, '0') !== details.barcode.padStart(14, '0'))
+      throw new Error('The scanned barcode and photo barcode differ. Check the package and correct the barcode field before using this draft.');
+    let nextImage = details.imageUrl;
+    if (photo) {
+      setIsUploadingImage(true);
+      try {
+        const response = await api.uploadImage(photo);
+        if (!response.data?.url) throw new Error(response.error || 'The product photo could not be saved.');
+        nextImage = response.data.url;
+      } finally { setIsUploadingImage(false); }
+    }
+    setFormData(prev => ({ ...prev, name: details.name || prev.name, category: details.category || prev.category,
+      barcode: prev.barcode || details.barcode }));
+    setCustomAttributes(prev => {
+      const next = prev.filter(a => !['brand', 'Pack size'].includes(a.key));
+      if (details.brand) next.push({ key: 'brand', value: details.brand });
+      if (details.packLabel) next.push({ key: 'Pack size', value: details.packLabel });
+      return next;
+    });
+    if (nextImage) setImageUrl(nextImage);
+  };
+
   const handleBarcodeScan = (barcode: string) => {
     setFormData(prev => ({ ...prev, barcode }));
     setShowScanner(false);
@@ -186,7 +213,8 @@ export function ProductForm() {
     setIsUploadingImage(true);
 
     try {
-      const response = await api.uploadImage(file);
+      const prepared = await prepareProductPhoto(file);
+      const response = await api.uploadImage(prepared);
       if (response.data?.url) {
         setImageUrl(response.data.url);
       } else {
@@ -194,6 +222,8 @@ export function ProductForm() {
         // before, never fabricate a fallback url.
         setImageUploadError(response.error || 'Failed to upload image. Please try again.');
       }
+    } catch (error) {
+      setImageUploadError(error instanceof Error ? error.message : 'The photo could not be uploaded.');
     } finally {
       setIsUploadingImage(false);
       setImagePreviewUrl(null);
@@ -234,7 +264,7 @@ export function ProductForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!validate() || !shop) return;
+    if (isUploadingImage || !validate() || !shop) return;
 
     setIsSaving(true);
     // Clear any prior submit error from a previous attempt
@@ -340,6 +370,7 @@ export function ProductForm() {
         </div>
       </div>
 
+      {!isEdit && <ProductEntry initialBarcode={initialBarcode} onBarcode={barcode => setFormData(prev => ({ ...prev, barcode }))} onApply={applyEntry} />}
       <form onSubmit={handleSubmit}>
         <Card className="space-y-6">
           {/* Photo */}
@@ -426,7 +457,7 @@ export function ProductForm() {
               onChange={handleChange}
               options={[
                 { value: '', label: 'Select category' },
-                ...categories.map(cat => ({ value: cat, label: cat }))
+                ...Array.from(new Set([...categories, ...(formData.category ? [formData.category] : [])])).map(cat => ({ value: cat, label: cat }))
               ]}
             />
             
@@ -820,6 +851,7 @@ export function ProductForm() {
               type="submit"
               variant="primary"
               isLoading={isSaving}
+              disabled={isUploadingImage}
               className="flex-1"
             >
               {isEdit ? 'Update Product' : 'Add Product'}

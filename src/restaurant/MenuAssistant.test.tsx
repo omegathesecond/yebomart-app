@@ -1,3 +1,4 @@
+vi.mock("@/lib/productPhoto", () => ({ prepareProductPhoto: async (file: File) => file }));
 import { beforeEach, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MenuAssistant } from "./MenuAssistant";
@@ -5,7 +6,6 @@ import api from "@/api/client";
 vi.mock("@/stores/authStore", () => ({ useAuthStore: vi.fn() }));
 vi.mock("@/api/client", () => ({ default: { request: vi.fn() } }));
 vi.mock("./photos", () => ({
-  prepareDishPhoto: async (file: File) => file,
   usePhotoPreview: () => undefined,
   DishPhoto: () => null,
 }));

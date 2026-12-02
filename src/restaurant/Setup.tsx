@@ -1,7 +1,8 @@
+import { prepareProductPhoto } from "@/lib/productPhoto";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
-import { DishPhotoEditor, prepareDishPhoto } from "./photos";
+import { DishPhotoEditor } from "./photos";
 import { Link } from "react-router-dom";
 import { useAuthStore } from "@/stores/authStore";
 import { useInventoryStore } from "@/stores/inventoryStore";
@@ -422,7 +423,7 @@ export function RestaurantSetup() {
                   await act(async () =>
                     setPhoto(
                       photoKind === "DISH"
-                        ? await prepareDishPhoto(file)
+                        ? await prepareProductPhoto(file)
                         : file,
                     ),
                   );
