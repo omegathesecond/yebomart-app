@@ -9,18 +9,19 @@ import { LowBalanceBanner } from "./LowBalanceBanner";
 export function Layout() {
   const w = useWorkspace();
   const location = useLocation();
+  const isTill = location.pathname === '/pos';
   return (
-    <div className="min-h-screen bg-cream">
+    <div className={`app-shell bg-cream ${isTill ? 'app-shell-till' : ''}`}>
       {/* Desktop Sidebar */}
       <Sidebar />
 
       {/* Main content */}
-      <div className="md:ml-64">
+      <div className="app-workspace">
         <TopBar />
         <OfflineIndicator />
         {w.data?.role !== "CASHIER" && location.pathname === '/assistant' && <LowBalanceBanner />}
 
-        <main className="p-4 pb-24 md:pb-6">
+        <main className={`app-content ${isTill ? 'app-content-till' : ''}`}>
           <Outlet />
         </main>
       </div>

@@ -66,6 +66,7 @@ export function POS() {
   const [unknownBarcode, setUnknownBarcode] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showScanner, setShowScanner] = useState(false);
+  const [showCart, setShowCart] = useState(false);
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [showReceipt, setShowReceipt] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -237,16 +238,17 @@ export function POS() {
   };
 
   return (
-    <div className="h-[calc(100vh-140px)] md:h-[calc(100vh-100px)] flex flex-col lg:flex-row gap-4">
+    <div className={`pos-workspace ${showCart ? 'pos-show-cart' : ''}`}>
       {/* Products Section */}
-      <div className="flex-1 flex flex-col min-h-0">
+      <section className="pos-catalogue" aria-label="Products for sale">
         {/* Cash-drawer status — open till / cash up */}
         <TillBanner />
         {/* Search Bar */}
-        <div className="flex gap-2 mb-4">
-          <div className="flex-1">
+        <div className="pos-search flex flex-wrap gap-2 mb-3">
+          <div className="min-w-0 flex-1 basis-40">
             <Input
               ref={searchRef}
+              aria-label="Search products"
               placeholder="Search products or scan barcode..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -258,6 +260,7 @@ export function POS() {
             onClick={() => setShowScanner(true)}
             className="px-4"
             title="Scan barcode"
+            aria-label="Scan barcode"
           >
             <QrCodeIcon className="w-5 h-5" />
           </Button>
@@ -266,9 +269,10 @@ export function POS() {
             to="/pos/mobile"
             className="px-4 py-2 bg-brand hover:bg-brand text-ink rounded-sharp flex items-center gap-2 transition-colors"
             title="Scanner view for Android POS"
+            aria-label="Reader view"
           >
             <DevicePhoneMobileIcon className="w-5 h-5" />
-            <span className="text-sm font-medium">Reader view</span>
+            <span className="text-sm font-medium">Reader</span>
           </Link>
         </div>
 
@@ -276,14 +280,14 @@ export function POS() {
       <ScanCelebration scan={scan}/><ScannerInput onScan={handleBarcodeScan} enabled={!unknownBarcode && !isProcessing && !showScanner && !showCashModal && !showDiscountModal && !showReceipt && !showCustomerPicker} />
 
         {/* Product Grid */}
-        <div className="flex-1 overflow-y-auto space-y-6 pr-2">
+        <div className="pos-product-list flex-1 overflow-y-auto space-y-6 pr-1">
           {Object.entries(productsByCategory).map(([category, categoryProducts]) => (
             <div key={category}>
               <div className="sticky top-0 z-10 mb-3 flex items-center gap-3 bg-cream py-1.5">
                 <span className="eyebrow">{category}</span>
                 <span className="h-px flex-1 bg-line" />
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+              <div className="pos-product-grid">
                 {categoryProducts.map((product) => {
                   const inCart = items.find(i => i.productId === product.id && !i.isPack);
                   const inCartPack = items.find(i => i.productId === product.id && i.isPack);
@@ -297,7 +301,7 @@ export function POS() {
                       <button
                         onClick={() => !isOutOfStock && addItem(product)}
                         disabled={isOutOfStock}
-                        className={`pos-product-card flex min-h-[92px] flex-1 flex-col justify-between text-left ${
+                        className={`pos-product-card flex min-h-[112px] flex-1 flex-col justify-between text-left ${
                           inCart ? 'is-in-cart' : ''
                         } ${isOutOfStock ? 'opacity-60 cursor-not-allowed' : ''} ${
                           hasPack ? 'rounded-b-none border-b-0' : ''
@@ -305,7 +309,7 @@ export function POS() {
                       >
                         <div className="h-20 mb-2"><ProductPhoto product={product}/></div>
                         <div className="flex items-start justify-between gap-1.5">
-                          <h4 className="line-clamp-2 text-[13.5px] font-medium leading-[1.3]">
+                          <h4 className="line-clamp-2 text-[15px] font-medium leading-[1.3]">
                             {product.name}
                           </h4>
                           {inCart && (
@@ -363,14 +367,15 @@ export function POS() {
             </div>
           )}
         </div>
-      </div>
+      </section>
 
       {/* Cart Section */}
-      <div className="lg:w-96 flex flex-col bg-sand/50 rounded-sharp border border-line/50">
+      <section id="pos-basket" aria-label="Current sale" className="pos-cart bg-sand/50 rounded-sharp border border-line/50">
         {/* Cart Header */}
         <div className="p-4 border-b border-line space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink">Cart</h2>
+            <button className="pos-back-to-products btn btn-secondary" onClick={() => setShowCart(false)}>Products</button>
             {items.length > 0 && (
               <button
                 onClick={clear}
@@ -412,13 +417,12 @@ export function POS() {
 
         {/* Cart Items */}
         {items.length > 0 && (
-          <div className="flex items-center gap-3 border-b border-line px-4 pb-2 pt-3">
-            <span className="eyebrow flex-1">Item</span>
-            <span className="eyebrow w-[104px] text-center">Qty</span>
-            <span className="eyebrow w-[68px] text-right">Amount</span>
+          <div className="flex shrink-0 items-center justify-between border-b border-line px-4 pb-2 pt-3">
+            <span className="eyebrow">Item / quantity</span>
+            <span className="eyebrow">Amount</span>
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto px-4">
+        <div className="pos-cart-items overflow-y-auto px-4">
           {items.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center py-8 text-center">
               <BanknotesIcon className="mb-3 h-7 w-7 text-mist" />
@@ -439,8 +443,8 @@ export function POS() {
 
               return (
                 <div key={itemKey} className="pos-cart-item">
-                  <div className="min-w-0 flex-1">
-                    <h4 className="truncate text-[13.5px] font-medium">
+                  <div className="pos-item-name min-w-0">
+                    <h4 className="line-clamp-2 text-[15px] font-medium">
                       {item.product.name}
                       {item.isPack && item.product.packSize && (
                         <span className="m ml-1.5 text-[10.5px] uppercase tracking-[0.04em] text-brick">
@@ -452,16 +456,17 @@ export function POS() {
                       {formatCurrency(unitPrice)} {item.isPack ? 'per pack' : 'each'}
                     </p>
                   </div>
-                  <div className="flex w-[104px] items-center justify-center">
+                  <div className="pos-quantity flex items-center">
                     <button
                       onClick={() => updateQuantity(item.productId, item.quantity - 1, item.isPack)}
                       aria-label="One fewer"
-                      className="grid h-8 w-8 shrink-0 place-items-center border border-line-strong bg-cream transition-colors hover:border-ink"
+                      className="grid shrink-0 place-items-center border border-line-strong bg-cream transition-colors hover:border-ink"
                     >
                       <MinusIcon className="h-3.5 w-3.5" />
                     </button>
                     <input
                       type="number"
+                      inputMode="numeric"
                       min="1"
                       max={maxQty}
                       value={item.quantity}
@@ -474,25 +479,25 @@ export function POS() {
                         }
                       }}
                       aria-label="Quantity"
-                      className="m h-8 w-9 border-y border-line-strong bg-cream px-0 text-center text-[13.5px] font-semibold focus:outline-none"
+                      className="m border-y border-line-strong bg-cream px-0 text-center font-semibold focus:outline-none"
                     />
                     <button
                       onClick={() => updateQuantity(item.productId, item.quantity + 1, item.isPack)}
                       disabled={item.product.trackStock !== false && item.quantity >= maxQty}
                       aria-label="One more"
-                      className="grid h-8 w-8 shrink-0 place-items-center border border-line-strong bg-cream transition-colors hover:border-ink disabled:opacity-40"
+                      className="grid shrink-0 place-items-center border border-line-strong bg-cream transition-colors hover:border-ink disabled:opacity-40"
                     >
                       <PlusIcon className="h-3.5 w-3.5" />
                     </button>
                     <button
                       onClick={() => removeItem(item.productId, item.isPack)}
                       aria-label={`Remove ${item.product.name}`}
-                      className="ml-1.5 grid h-8 w-7 shrink-0 place-items-center text-mist transition-colors hover:text-bad"
+                      className="ml-1.5 grid shrink-0 place-items-center text-mist transition-colors hover:text-bad"
                     >
                       <TrashIcon className="h-4 w-4" />
                     </button>
                   </div>
-                  <p className="m w-[68px] text-right text-[13.5px] font-semibold">
+                  <p className="pos-item-amount m text-right text-[15px] font-semibold">
                     {formatCurrency(unitPrice * item.quantity)}
                   </p>
                 </div>
@@ -503,7 +508,7 @@ export function POS() {
 
         {/* Cart Footer - Payment Buttons */}
         {items.length > 0 && (
-          <div className="p-4 border-t border-line space-y-3">
+          <div className="pos-payment p-4 border-t border-line space-y-3">
             {/* Subtotal */}
             <div className="flex items-center justify-between text-sm">
               <span className="text-mute">Subtotal</span>
@@ -531,6 +536,7 @@ export function POS() {
                   </span>
                   <button 
                     onClick={clearDiscount}
+                    aria-label="Remove discount"
                     className="text-bad hover:text-bad"
                   >
                     <XMarkIcon className="w-4 h-4" />
@@ -620,7 +626,17 @@ export function POS() {
             </button>
           </div>
         )}
-      </div>
+      </section>
+
+      <button
+        className="pos-basket-toggle btn btn-primary"
+        onClick={() => setShowCart(value => !value)}
+        aria-expanded={showCart}
+        aria-controls="pos-basket"
+      >
+        <span>{showCart ? 'Back to products' : `Basket · ${items.reduce((count, item) => count + item.quantity, 0)} items`}</span>
+        <span className="m">{formatCurrency(cartTotal)}</span>
+      </button>
 
       {/* Barcode Scanner Modal */}
       {showScanner && (
@@ -841,13 +857,15 @@ export function POS() {
 
           {/* Cash Received Input */}
           <div>
-            <label className="block text-sm font-medium text-body mb-2">
+            <label htmlFor="pos-cash-received" className="block text-sm font-medium text-body mb-2">
               Cash Received
             </label>
             <div className="relative">
               <span className="absolute left-4 top-1/2 -translate-y-1/2 text-mute font-medium">E</span>
               <input
+                id="pos-cash-received"
                 type="number"
+                inputMode="decimal"
                 min={cartTotal}
                 step="0.01"
                 value={cashReceived}

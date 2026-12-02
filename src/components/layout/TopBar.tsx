@@ -97,7 +97,7 @@ export function TopBar() {
             <button
               onClick={() => setShowNotifications(!showNotifications)}
               aria-label={`Notifications${alerts.length ? ` (${alerts.length})` : ''}`}
-              className="relative grid h-10 w-10 place-items-center rounded-sharp transition-colors hover:bg-sand"
+              className="relative grid h-12 w-12 place-items-center rounded-sharp transition-colors hover:bg-sand"
             >
               <BellIcon className="h-5 w-5 text-mute" />
               {alerts.length > 0 && (
