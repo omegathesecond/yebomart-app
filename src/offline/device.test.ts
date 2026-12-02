@@ -45,3 +45,14 @@ it('accepts only an intact, unexpired ES256 offline grant',async()=>{
  const sign=async(exp:number)=>{const value=encode({alg:'ES256'})+'.'+encode({iss:'yebomart',aud:'yebomart-device',iat:Math.floor(Date.now()/1000),exp,shopId:'shop',profile:{shop:{id:'shop'}},mode:'staff'});const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,new TextEncoder().encode(value));return value+'.'+btoa(String.fromCharCode(...new Uint8Array(signature))).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');};
  const good=await sign(Math.floor(Date.now()/1000)+3600);expect((await verifyGrant(good,key)).shopId).toBe('shop');await expect(verifyGrant(good.slice(0,-8)+'AAAAAAAA',key)).rejects.toThrow('verified');await expect(verifyGrant(await sign(Math.floor(Date.now()/1000)-1),key)).rejects.toThrow('expired');
 });
+
+it('recovers a processed photo download without losing the original after a connection failure',async()=>{
+ const id=crypto.randomUUID(),photo=new NodeBlob(['original'],{type:'image/jpeg'}) as unknown as Blob;
+ await db.deviceCaptures.put({id,scope:scopeFor(context),shopId:'shop',context,shared:false,photo,preview:photo,barcode:'ABC',pairedOnServer:true,status:'FAILED',serverStatus:'READY',error:'Download interrupted',createdAt:1,updatedAt:1});
+ Object.defineProperty(navigator,'onLine',{configurable:true,value:true});vi.mocked(api.request).mockResolvedValue({data:{id,status:'READY',imageUrl:'https://example.com/cutout.png'}});vi.mocked(photoFor).mockResolvedValue(new NodeBlob(['cutout'],{type:'image/png'}) as unknown as Blob);await syncCaptures();const saved=await db.deviceCaptures.get(id);expect(saved?.status).toBe('READY');expect(saved?.error).toBeUndefined();expect(await saved?.processedPhoto?.text()).toBe('cutout');expect(await saved?.photo.text()).toBe('original');
+});
+it('pulls admin approval back to a contributed capture on the phone',async()=>{
+ const id=crypto.randomUUID(),photo=new NodeBlob(['original'],{type:'image/jpeg'}) as unknown as Blob;
+ await db.deviceCaptures.put({id,scope:scopeFor(context),shopId:'shop',context,shared:true,photo,preview:photo,barcode:'6001206438684',pairedOnServer:true,status:'READY',serverStatus:'READY',createdAt:1,updatedAt:1});
+ Object.defineProperty(navigator,'onLine',{configurable:true,value:true});vi.mocked(api.request).mockResolvedValue({data:{id,status:'READY',approvedAt:new Date().toISOString()}});await syncCaptures();expect((await db.deviceCaptures.get(id))?.status).toBe('APPROVED');
+});

@@ -36,7 +36,6 @@ export async function pairCapture(id:string,barcode:string){
 }
 async function syncOne(id:string,context:SyncContext){
  const value=await ensureCapture(id,context);
- if(value.serverStatus==='READY'||value.serverStatus==='APPROVED')return;
  await db.deviceCaptures.update(id,{status:'UPLOADING',error:undefined});deviceChanged();
  let server:any;
  if(!value.serverStatus||value.serverStatus==='UPLOADING'){
@@ -58,7 +57,8 @@ export async function syncCaptures(){
  // Two simultaneous photo uploads leave the POS responsive on modest Android hardware.
  let index=0;await Promise.all(Array.from({length:Math.min(2,values.length)},async()=>{while(index<values.length){
   const value=values[index++];if(getSyncContext()!==context)return;
-  if(flights.has(value.id)||['READY','APPROVED'].includes(value.status)&&value.barcode&&value.pairedOnServer)continue;
+  if(flights.has(value.id)||value.status==='APPROVED')continue;
+  if(value.status==='READY'&&(!value.barcode||value.pairedOnServer&&(!value.shared||Date.now()-value.updatedAt<60000)))continue;
   const task=syncOne(value.id,context).catch(async error=>{await db.deviceCaptures.update(value.id,{error:error instanceof Error?error.message:'Photo sync failed.',status:'FAILED'});deviceChanged();});
   flights.set(value.id,task);try{await task;}finally{flights.delete(value.id);}
  }}));
