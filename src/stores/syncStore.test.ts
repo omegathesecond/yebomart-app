@@ -62,7 +62,7 @@ describe('syncStore.replay — guards', () => {
   });
 
   it('concurrent drains do not double-POST (single-flight guard)', async () => {
-    createSale.mockResolvedValue({ data: { id: 'srv' } });
+    createSale.mockResolvedValue({ data: { id: 'srv', stockUpdates: [] } });
     await enqueueSale();
     await enqueueSale();
 
@@ -81,7 +81,7 @@ describe('syncStore.replay — guards', () => {
 
 describe('syncStore.replay — per-item outcomes', () => {
   it('success removes the item from the outbox', async () => {
-    createSale.mockResolvedValue({ data: { id: 'srv-1' } });
+    createSale.mockResolvedValue({ data: { id: 'srv-1', stockUpdates: [] } });
     await enqueueSale();
 
     const result = await useSyncStore.getState().replay();
@@ -144,7 +144,7 @@ describe('syncStore.replay — per-item outcomes', () => {
   });
 
   it('drains multiple items and reports the tally', async () => {
-    createSale.mockResolvedValue({ data: { id: 'srv' } });
+    createSale.mockResolvedValue({ data: { id: 'srv', stockUpdates: [] } });
     await enqueueSale();
     await enqueueSale();
     await enqueueSale();

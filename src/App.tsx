@@ -41,6 +41,7 @@ const CashUp = lazy(() =>
 const Products = lazy(() =>
   import("@/pages/Products").then((m) => ({ default: m.Products })),
 );
+const ProductCapture=lazy(()=>import('@/pages/ProductCapture').then(m=>({default:m.ProductCapture})));
 const ProductForm = lazy(() =>
   import("@/pages/ProductForm").then((m) => ({ default: m.ProductForm })),
 );
@@ -316,6 +317,7 @@ function AppRoutes() {
               </Suspense>
             }
           />
+          <Route path="products/capture" element={<Suspense fallback={<PageLoader/>}><ProductCapture/></Suspense>}/>
           <Route
             path="products/:id"
             element={

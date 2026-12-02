@@ -662,3 +662,10 @@ input[type="number"] {
     box-shadow: none;
   }
 }
+
+@keyframes scan-arrive {0%{opacity:0;transform:translate(-50%,20px) scale(.92)}55%{opacity:1;transform:translate(-50%,-4px) scale(1.02)}100%{opacity:1;transform:translate(-50%,0) scale(1)}}
+@keyframes product-pop {0%{transform:translateY(15px) rotate(-8deg) scale(.6)}60%{transform:translateY(-5px) rotate(3deg) scale(1.08)}100%{transform:translateY(0) rotate(0) scale(1)}}
+.scan-celebration {animation:scan-arrive .38s ease-out both;transform:translateX(-50%)}
+.scan-product {animation:product-pop .5s cubic-bezier(.2,.8,.2,1) both}
+.scan-glow {background:radial-gradient(circle at 15% 50%,#ffedd5 0,transparent 65%)}
+@media(prefers-reduced-motion:reduce){.scan-celebration,.scan-product {animation:none}}

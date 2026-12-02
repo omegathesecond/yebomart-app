@@ -1,4 +1,8 @@
 import { useEffect, useState } from "react";
+import {useDeviceStore} from '@/offline/state';
+import {useSyncStore} from '@/stores/syncStore';
+import {syncCaptures} from '@/offline/captures';
+import {usingOfflineLease,getSyncContext} from '@/lib/outboxContext';
 import { useAuthStore } from "@/stores/authStore";
 import { useInventoryStore } from "@/stores/inventoryStore";
 import { useWorkspace, ErrorMessage, Loading } from "@/restaurant/shared";
@@ -11,6 +15,15 @@ export function InitialSync({ children }: Props) {
 }
 function ShopSync({ children }: Props) {
   const w = useWorkspace();
+  const device=useDeviceStore();
+  const pending=useSyncStore(s=>s.pendingCount);
+  const syncError=useSyncStore(s=>s.lastError);
+  useEffect(()=>{
+    let active=true;
+    const run=async()=>{if(!active)return;try{if(!getSyncContext()||navigator.onLine&&usingOfflineLease())await useAuthStore.getState().loadUser();await useSyncStore.getState().replay();await syncCaptures();}catch(e){useDeviceStore.setState({connectionError:e instanceof Error?e.message:'Device sync failed.'});}};
+    const timer=window.setInterval(()=>void run(),10000);window.addEventListener('online',run);
+    return()=>{active=false;clearInterval(timer);window.removeEventListener('online',run);};
+  },[]);
   const shop = useAuthStore((s) => s.shop);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -41,7 +54,7 @@ function ShopSync({ children }: Props) {
       current = false;
     };
   }, [signature, shop?.id, attempt]);
-  if (error || w.error)
+  if (error || w.error&&!w.data)
     return (
       <div className="max-w-lg mx-auto p-6 space-y-5">
         <ErrorMessage error={error || w.error} />
@@ -57,5 +70,12 @@ function ShopSync({ children }: Props) {
       </div>
     );
   if (w.isPending || !done) return <Loading />;
-  return <>{children}</>;
+  return <>{(pending>0||device.connectionError||device.photoError||device.photosPending>0||usingOfflineLease()||!navigator.onLine)&&<div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-950" role="status">
+    <strong>{!navigator.onLine||usingOfflineLease()?'Using this device’s saved catalogue. ':''}</strong>
+    {pending>0?`${pending} saved change${pending===1?'':'s'} waiting to sync. `:''}
+    {device.photosPending>0?`Saving ${device.photosPending} photos for offline use. `:''}
+    {syncError||device.connectionError||device.photoError}
+    {device.lastSyncedAt&&<span> Last catalogue sync: {new Date(device.lastSyncedAt).toLocaleTimeString()}.</span>}
+    {navigator.onLine&&<button className="underline ml-2" onClick={()=>{void useSyncStore.getState().replay(true);void syncCaptures();}}>Retry sync</button>}
+  </div>}{children}</>;
 }

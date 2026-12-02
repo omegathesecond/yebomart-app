@@ -85,6 +85,7 @@ export interface Product {
   reorderAt: number;
   unit: string;
   imageUrl?: string;
+  captureId?: string | null;
   // Pack pricing (optional)
   packSize?: number | null;    // e.g., 6 for a 6-pack
   packPrice?: number | null;   // price for the pack
@@ -115,6 +116,7 @@ export interface Sale {
   createdAt: Date;
   syncedAt?: Date;
   localId?: string;       // Client-generated id used for offline-sync dedup
+  stockUpdates?: Product[];
   pendingSync?: boolean;  // True while the sale is queued offline, not yet on the server
   // Linked buyer, only present when the API includes the customer relation.
   // Used to prefill the receipt email field for a past sale.
@@ -245,6 +247,7 @@ export interface SyncQueueItem {
   data: unknown;
   createdAt: Date;
   attempts: number;
+  errorStatus?: number;
   lastAttempt?: Date;
   error?: string;
 }

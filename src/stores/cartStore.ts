@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import type { CartItem, Product, PaymentMethod, Sale, SaleItem } from '@/types';
 import type { Customer } from '@/api/client';
-import api, { NETWORK_ERROR } from '@/api/client';
-import { getSyncContext, getSyncToken } from '@/lib/outboxContext';
-import { addToSyncQueue } from '@/lib/db';
+import {db} from '@/lib/db';
+import {enqueue,scopeFor,readProducts} from '@/offline/products';
+import { getSyncContext } from '@/lib/outboxContext';
 import { computeCartTotal } from '@/lib/money';
 import { useSyncStore } from '@/stores/syncStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -323,89 +323,27 @@ export const useCartStore = create<CartState>((set, get) => ({
         };
       });
 
-    // Optimistically complete the sale locally without hitting the network.
-    // Used for the offline path: the cashier gets a receipt now; the sale is
-    // POSTed on reconnect.
-    const completeOffline = async (): Promise<Sale> => {
-      await addToSyncQueue('sales', 'create', {
-        ...payload,
-        offlineAt: new Date().toISOString(),
-      }, context);
-      void useSyncStore.getState().refreshPending();
-
-      const receiptItems = buildReceiptItems(localId);
-      set({ items: [], paymentMethod: 'cash', discount: null, customer: null, isProcessing: false });
-
-      return {
-        id: localId,
-        localId,
-        pendingSync: true,
-        items: receiptItems,
-        subtotal,
-        discount: discountAmount,
-        discountPercent: discount?.percent,
-        discountReason: discount?.reason,
-        tax,
-        totalAmount,
-        paymentMethod,
-        customerBalance: projectedBalance,
-        createdAt: new Date(),
-      } as Sale;
-    };
-
-    // Already offline — don't bother attempting the request.
-    if (!navigator.onLine) {
-      return completeOffline();
-    }
-
     try {
-      // Create sale via API
-      const token = getSyncToken();
-      if (!token) throw new Error('Sign in again before completing a sale');
-      const { data, error } = await api.createSale(payload, { token, shopId: context.shopId, isCurrent: () => getSyncContext() === context });
-
-      if (!data) {
-        // Transport failure → queue + complete offline (retryable).
-        if (error === NETWORK_ERROR) {
-          return completeOffline();
-        }
-        // Genuine server rejection (insufficient stock, etc.) → surface it.
-        set({ isProcessing: false, error: error || 'Failed to process sale' });
-        return null;
-      }
-
-      const receiptItems = buildReceiptItems(data.id);
-
-      // Clear cart on success
-      set({ items: [], paymentMethod: 'cash', discount: null, customer: null, isProcessing: false });
-
-      // Return the sale with formatted items for UI. Prefer the server's
-      // authoritative tax/total/post-sale balance; fall back to the locally-
-      // computed figures if the API didn't include them.
+      const current=await readProducts(context);
+      const units=new Map<string,number>();for(const item of saleItems)units.set(item.productId,(units.get(item.productId)||0)+item.quantity);
+      for(const [id,quantity] of units){const product=current.find(p=>p.id===id);if(!product || product.trackStock!==false && quantity>product.quantity)throw new Error('The saved stock for an item is too low. Check the quantity before completing this sale.');}
+      // Save before showing a receipt or contacting the server. A browser close
+      // after this point leaves one stable operation to replay.
+      await enqueue('sales','create',{...payload,offlineAt:new Date().toISOString()},context,localId);
+      await useSyncStore.getState().refreshPending();
+      set({items:[],paymentMethod:'cash',discount:null,customer:null,isProcessing:false});
+      if(navigator.onLine)await useSyncStore.getState().replay();
+      const saved=await db.deviceReceipts.get(scopeFor(context)+':'+localId);
+      const confirmed=saved?.result as Partial<Sale>|undefined;
       return {
-        ...data,
-        items: receiptItems,
-        subtotal,
-        discount: discountAmount,
-        discountPercent: discount?.percent,
-        discountReason: discount?.reason,
-        tax: data.tax ?? tax,
-        totalAmount: data.totalAmount ?? totalAmount,
-        customerBalance: data.customerBalance ?? projectedBalance,
-        createdAt: new Date(),
+        ...confirmed,id:confirmed?.id||localId,localId,pendingSync:!confirmed,
+        items:buildReceiptItems(confirmed?.id||localId),subtotal,discount:discountAmount,
+        discountPercent:discount?.percent,discountReason:discount?.reason,
+        tax:confirmed?.tax??tax,totalAmount:confirmed?.totalAmount??totalAmount,
+        paymentMethod,customerBalance:confirmed?.customerBalance??projectedBalance,createdAt:new Date(),
       } as Sale;
-
-    } catch (error) {
-      // fetch() failures are already caught inside the api client and returned
-      // as NETWORK_ERROR, so reaching here means an unexpected client error.
-      // If we lost the connection, still complete offline rather than dropping
-      // the sale; otherwise surface it.
-      console.error('Checkout failed:', error);
-      if (!navigator.onLine) {
-        return completeOffline();
-      }
-      set({ isProcessing: false, error: 'Failed to process sale. Please try again.' });
-      return null;
+    }catch(error){
+      set({isProcessing:false,error:error instanceof Error?error.message:'The sale could not be saved on this device.'});return null;
     }
   }
 }));

@@ -1,3 +1,5 @@
+vi.mock('@/offline/captures',()=>({stageCapture:vi.fn(),pairCapture:vi.fn()}));
+import {stageCapture} from '@/offline/captures';
 vi.mock('@/restaurant/shared', () => ({ useWorkspace: () => ({ data: { navigation: [{ href: '/suppliers' }] } }) }));
 vi.mock('@/lib/productPhoto', () => ({ prepareProductPhoto: async (file: File) => file }));
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
@@ -45,7 +47,7 @@ import { ProductForm } from '@/pages/ProductForm';
 
 const getSuppliers = api.getSuppliers as unknown as Mock;
 const getProductSuppliers = api.getProductSuppliers as unknown as Mock;
-const uploadImage = api.uploadImage as unknown as Mock;
+const uploadImage = stageCapture as unknown as Mock;
 
 // jsdom doesn't implement createObjectURL/revokeObjectURL.
 beforeEach(() => {
@@ -67,7 +69,7 @@ const makeFile = () => new File(['fake-bytes'], 'photo.jpg', { type: 'image/jpeg
 
 describe('ProductForm photo upload', () => {
   it('uploads the selected file and shows the resulting image', async () => {
-    uploadImage.mockResolvedValue({ data: { url: 'https://cdn.example.com/products/abc.jpg', key: 'products/abc.jpg' } });
+    uploadImage.mockResolvedValue({id:'capture-qa',preview:new Blob(['preview'])});
 
     render(<ProductForm />);
 
@@ -81,14 +83,14 @@ describe('ProductForm photo upload', () => {
     await waitFor(() => {
       expect(screen.getByAltText(/product preview/i)).toHaveAttribute(
         'src',
-        'https://cdn.example.com/products/abc.jpg',
+        'blob:preview-url',
       );
     });
     expect(screen.getByRole('button', { name: /replace photo/i })).toBeInTheDocument();
   });
 
   it('shows an error and does not fabricate a fallback image when the upload fails', async () => {
-    uploadImage.mockResolvedValue({ error: 'Image storage (R2) is not configured' });
+    uploadImage.mockRejectedValue(new Error('Device storage is full'));
 
     render(<ProductForm />);
 
@@ -96,14 +98,14 @@ describe('ProductForm photo upload', () => {
     selectFile(fileInput, makeFile());
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Image storage (R2) is not configured');
+      expect(screen.getByRole('alert')).toHaveTextContent('Device storage is full');
     });
     expect(screen.queryByAltText(/product preview/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /add photo/i })).toBeInTheDocument();
   });
 
   it('includes the uploaded imageUrl in the product payload on create', async () => {
-    uploadImage.mockResolvedValue({ data: { url: 'https://cdn.example.com/products/new.jpg', key: 'products/new.jpg' } });
+    uploadImage.mockResolvedValue({id:'capture-qa',preview:new Blob(['preview'])});
 
     const { container } = render(<ProductForm />);
 
@@ -126,7 +128,7 @@ describe('ProductForm photo upload', () => {
 
     await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(1));
     expect(addProduct.mock.calls[0][0]).toMatchObject({
-      imageUrl: 'https://cdn.example.com/products/new.jpg',
+      captureId:'capture-qa',
       quantity: 5,
     });
   });

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Overview } from './Overview';
 vi.mock('@tanstack/react-query',()=>({useQuery:vi.fn()}));
-vi.mock('@/stores/authStore',()=>({useAuthStore:(select:(s:unknown)=>unknown)=>select({shop:{id:'qa-shop'}})}));
+vi.mock('@/stores/authStore',()=>({useAuthStore:(select:(s:unknown)=>unknown)=>select?select({shop:{id:'qa-shop'}}):{shop:{id:'qa-shop'}}}));
 const navigation=['/','/pos','/products','/stock','/reports','/assistant','/suppliers','/settings'].map(href=>({href,name:href,group:'Business',id:href}));
 const data={name:'QA shop',currency:'SZL',kitchen:false,role:'OWNER',financial:{grossSales:55.5,totalTransactions:3},operational:null,website:null,navigation};
 beforeEach(()=>vi.mocked(useQuery).mockReturnValue({isPending:false,error:null,data} as never));

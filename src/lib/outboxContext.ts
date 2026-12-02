@@ -3,6 +3,8 @@ import type { SyncContext, SyncQueueItem } from '@/types';
 // Memory only: persisted auth UI state is never proof of a verified session.
 let session: SyncContext | null = null;
 let verifiedToken: string | null = null;
+let offlineLease = false;
+let leaseExpiresAt=0;
 // Storage events are asynchronous. Check the credential snapshot on every
 // access too, so a background tab cannot expose or replay a stale session in
 // the interval between another tab signing in and this tab receiving its event.
@@ -12,13 +14,16 @@ export const credentialSnapshot = () => JSON.stringify([
 ]);
 let credentials: string | null = null;
 export function getSyncContext() {
-  if (session && credentials !== credentialSnapshot()) {
+  if (session && (credentials !== credentialSnapshot() || offlineLease&&Date.now()>=leaseExpiresAt)) {
     setSyncContext(null);
   }
   return session;
 }
-export const getSyncToken = () => getSyncContext() ? verifiedToken : null;
-export function setSyncContext(context: SyncContext | null, token?: string) {
+export const getSyncToken = () => getSyncContext() && !offlineLease ? verifiedToken : null;
+export const usingOfflineLease = () => offlineLease && !!getSyncContext();
+export function setSyncContext(context: SyncContext | null, token?: string, offline = false,expiresAt=0) {
+  leaseExpiresAt=expiresAt;
+  offlineLease = !!context && offline;
   if (context && (!context.principalId || !context.shopId ||
     !['owner', 'staff'].includes(context.mode))) {
     throw new Error('Missing verified identity or shop for saved sales');
