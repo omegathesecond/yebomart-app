@@ -4,7 +4,7 @@ import { persist } from 'zustand/middleware';
 import type { User, Shop, Subscription } from '@/types';
 import api, { NETWORK_ERROR } from '@/api/client';
 import { useDeviceStore } from '@/offline/state';
-import { credentialSnapshot, setSyncContext, verifiedOwnerId } from '@/lib/outboxContext';
+import { credentialSnapshot, getSyncContext, usingOfflineLease, setSyncContext, verifiedOwnerId } from '@/lib/outboxContext';
 import { useSyncStore, waitForSyncDrain } from '@/stores/syncStore';
 import { clearDatabase } from '@/lib/db';
 import { useLocaleStore } from '@/stores/localeStore';
@@ -59,7 +59,7 @@ interface AuthState {
   staffLogin: (phone: string, pin: string) => Promise<boolean>;
 
   logout: () => Promise<void>;
-  loadUser: () => Promise<void>;
+  loadUser: (background?: boolean) => Promise<void>;
   updateShop: (updates: Partial<Shop>) => Promise<{ success: boolean; error?: string }>;
 }
 
@@ -168,14 +168,13 @@ export const useAuthStore = create<AuthState>()(
           try { await loggingOut; } finally { loggingOut = null; }
         },
 
-        loadUser: async () => {
+        loadUser: async (background = false) => {
           await loggingOut;
           const revision = ++authRevision;
           let isCurrent = () => revision === authRevision;
           try {
-            setSyncContext(null);
-            useSyncStore.setState({ pendingCount: 0 });
-            set({ isLoading: true });
+            const keepScreen=background&&get().isAuthenticated&&!!getSyncContext();
+            if(!keepScreen){setSyncContext(null);useSyncStore.setState({pendingCount:0});set({isLoading:true});}
 
             if (!navigator.onLine) {
               const grant = await savedSession();
@@ -206,7 +205,7 @@ export const useAuthStore = create<AuthState>()(
             let response = await api.getMe(staffToken || yeboidToken!);
             if(response.status===401&&!staffToken&&revision===authRevision){
               const fresh=await yeboid.getAccessToken();
-              if(fresh&&fresh!==yeboidToken){await get().loadUser();return;}
+              if(fresh&&fresh!==yeboidToken){await get().loadUser(background);return;}
             }
             const {data,error}=response;
             if (revision !== authRevision) return;
@@ -220,6 +219,7 @@ export const useAuthStore = create<AuthState>()(
             }
             if (error || !data) {
               if (error === NETWORK_ERROR) {
+                if(background&&getSyncContext()&&usingOfflineLease()){useDeviceStore.setState({connectionError:'Connection unavailable. Working from this device’s saved data.'});return;}
                 const grant = await savedSession();
                 if (!isCurrent()) return;
                 const profile=profileFromGrant(grant);

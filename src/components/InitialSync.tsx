@@ -20,7 +20,7 @@ function ShopSync({ children }: Props) {
   const syncError=useSyncStore(s=>s.lastError);
   useEffect(()=>{
     let active=true;
-    const run=async()=>{if(!active)return;try{if(!getSyncContext()||navigator.onLine&&usingOfflineLease())await useAuthStore.getState().loadUser();await useSyncStore.getState().replay();await syncCaptures();}catch(e){useDeviceStore.setState({connectionError:e instanceof Error?e.message:'Device sync failed.'});}};
+    const run=async()=>{if(!active)return;try{if(!getSyncContext()||navigator.onLine&&usingOfflineLease())await useAuthStore.getState().loadUser(true);await useSyncStore.getState().replay();await syncCaptures();}catch(e){useDeviceStore.setState({connectionError:e instanceof Error?e.message:'Device sync failed.'});}};
     const timer=window.setInterval(()=>void run(),10000);window.addEventListener('online',run);
     return()=>{active=false;clearInterval(timer);window.removeEventListener('online',run);};
   },[]);

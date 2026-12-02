@@ -20,7 +20,7 @@ export function OfflineIndicator() {
     };
   }, [setOnlineStatus]);
 
-  const changes = `${pendingCount} ${pendingCount === 1 ? 'sale' : 'sales'}`;
+  const changes = `${pendingCount} ${pendingCount === 1 ? 'change' : 'changes'}`;
 
   // Offline: be honest about what's happening. Pending sales ARE saved locally
   // and will sync — the syncQueue drain now backs that promise.
