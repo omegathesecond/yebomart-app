@@ -13,6 +13,7 @@ import { getDefaultCategories, getCategoryAttributes } from '@/data/shopTypes';
 import { api } from '@/api/client';
 import { useWorkspace } from '@/restaurant/shared';
 import { ProductEntry, type ProductEntryDetails } from '@/components/ProductEntry';
+import { DeviceHelp } from '@/components/DeviceHelp';
 
 export function ProductForm() {
   const navigate = useNavigate();
@@ -359,7 +360,7 @@ export function ProductForm() {
         >
           <ArrowLeftIcon className="w-5 h-5 text-mute" />
         </button>
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold text-ink">
             {isEdit ? 'Edit Product' : 'Add Product'}
           </h1>
@@ -367,6 +368,7 @@ export function ProductForm() {
             {isEdit ? 'Change the details you need.' : 'Name, prices and stock.'}
           </p>
         </div>
+        <DeviceHelp compact />
       </div>
 
       {!isEdit && <ProductEntry initialBarcode={initialBarcode} onBarcode={barcode => setFormData(prev => ({ ...prev, barcode }))} onApply={applyEntry} onBusyChange={setEntryBusy} />}

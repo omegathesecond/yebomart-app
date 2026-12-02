@@ -13,6 +13,7 @@ export function ScannerInput({ onScan, enabled = true, captureKeys = true, autoF
   const [code, setCode] = useState('');
   const [lastCode, setLastCode] = useState('');
   const [help, setHelp] = useState(false);
+  const [typing, setTyping] = useState(false);
   const callback = useRef(onScan);
   callback.current = onScan;
 
@@ -64,8 +65,18 @@ export function ScannerInput({ onScan, enabled = true, captureKeys = true, autoF
 
   return (
     <section className="border border-line bg-sand p-3 mb-3" aria-label="Bluetooth and USB scanner">
-      <div className="flex items-center justify-between gap-3 mb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <p className="text-sm font-medium">Bluetooth / USB scanner</p>
+        <button type="button" className="text-xs underline min-h-11 px-2" disabled={!enabled} aria-pressed={typing} onClick={() => {
+          const next = !typing;
+          setTyping(next);
+          // Refocus within the tap gesture so a browser can open its keyboard.
+          if (input.current) {
+            input.current.inputMode = next ? 'text' : 'none';
+            input.current.blur();
+            input.current.focus();
+          }
+        }}>{typing ? 'Use scanner' : 'Type barcode'}</button>
         <button type="button" className="text-xs underline min-h-11 px-2" onClick={() => setHelp(!help)} aria-expanded={help}>
           {help ? 'Hide setup' : 'Set up scanner'}
         </button>
@@ -76,8 +87,8 @@ export function ScannerInput({ onScan, enabled = true, captureKeys = true, autoF
         <p>If nothing appears, test in Android’s notes app. If it also receives nothing, check the scanner’s mode and pairing. YeboMart cannot confirm a Bluetooth connection until it receives input.</p>
       </div>}
       <div className="flex gap-2">
-        <input ref={input} autoFocus={autoFocus} aria-label="Scanner barcode" type="text" inputMode="none" autoComplete="off" spellCheck={false}
-          className="input min-w-0 flex-1" placeholder="Tap here, then scan" value={code} disabled={!enabled}
+        <input ref={input} autoFocus={autoFocus} aria-label="Scanner barcode" type="text" inputMode={typing ? 'text' : 'none'} autoComplete="off" spellCheck={false}
+          className="input min-w-0 flex-1" placeholder={typing ? 'Type the barcode' : 'Tap here, then scan'} value={code} disabled={!enabled}
           onChange={(e) => setCode(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || (e.key === 'Tab' && e.currentTarget.value.trim())) {
@@ -91,6 +102,7 @@ export function ScannerInput({ onScan, enabled = true, captureKeys = true, autoF
           input.current?.focus();
         }}>{code.trim() ? 'Use code' : 'Ready to scan'}</button>
       </div>
+      {typing && <p className="text-xs text-mute mt-2">If the keyboard stays hidden on Android, enable Show virtual keyboard in the device's Physical keyboard settings.</p>}
       <p className="text-xs text-mute mt-2" role="status">{lastCode ? `Received: ${lastCode}` : 'Waiting for a scan. Pair the reader in Android settings first.'}</p>
     </section>
   );
