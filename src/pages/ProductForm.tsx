@@ -189,9 +189,9 @@ export function ProductForm() {
     setFormData(prev => ({ ...prev, name: details.name || prev.name, category: details.category || prev.category,
       barcode: prev.barcode || details.barcode }));
     setCustomAttributes(prev => {
-      const next = prev.filter(a => !['brand', 'packLabel'].includes(a.key));
+      const next = prev.filter(a => !['brand', 'Pack size'].includes(a.key));
       if (details.brand) next.push({ key: 'brand', value: details.brand });
-      if (details.packLabel) next.push({ key: 'packLabel', value: details.packLabel });
+      if (details.packLabel) next.push({ key: 'Pack size', value: details.packLabel });
       return next;
     });
     if (nextImage) setImageUrl(nextImage);
