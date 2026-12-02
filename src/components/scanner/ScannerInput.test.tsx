@@ -40,3 +40,29 @@ it('drops stale partial scans and never submits a wrapping product form', () => 
   fireEvent.change(field, { target: { value: 'ABC-001' } }); fireEvent.keyDown(field, { key: 'Enter' });
   expect(submit).not.toHaveBeenCalled(); expect(scan).toHaveBeenCalledWith('ABC-001');
 });
+
+it('can type a barcode without losing its value or submitting the product form', () => {
+  const scan = vi.fn(), submit = vi.fn();
+  render(<form onSubmit={submit}><ScannerInput onScan={scan} /><input aria-label="Product name" /></form>);
+  const barcode = screen.getByLabelText('Scanner barcode');
+  fireEvent.change(barcode, { target: { value: '001ABC' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Type barcode' }));
+  expect(barcode).toHaveAttribute('inputmode', 'text');
+  expect(barcode).toHaveFocus();
+  expect(barcode).toHaveValue('001ABC');
+  fireEvent.keyDown(barcode, { key: 'Enter' });
+  expect(scan).toHaveBeenCalledWith('001ABC');
+  expect(submit).not.toHaveBeenCalled();
+  const name = screen.getByLabelText('Product name');
+  name.focus();
+  fireEvent.keyDown(name, { key: 'x' });
+  expect(name).toHaveFocus();
+  expect(scan).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Use scanner' }));
+  expect(barcode).toHaveAttribute('inputmode', 'none');
+});
+
+it('does not allow the keyboard mode control to focus a disabled scanner', () => {
+  render(<ScannerInput onScan={vi.fn()} enabled={false} />);
+  expect(screen.getByRole('button', { name: 'Type barcode' })).toBeDisabled();
+});

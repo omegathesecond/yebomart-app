@@ -10,6 +10,7 @@ import { YeboLogo } from '@/components/ui/YeboLogo';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useAuthStore } from '@/stores/authStore';
+import { DeviceHelp } from '@/components/DeviceHelp';
 
 type LoginMode = 'owner' | 'staff';
 
@@ -178,6 +179,7 @@ export function Login() {
               <Input
                 label="PIN (4 digits)"
                 type="password"
+                inputMode="numeric"
                 value={pin}
                 onChange={(e) => {
                   setPin(e.target.value.replace(/\D/g, '').slice(0, 4));
@@ -203,6 +205,7 @@ export function Login() {
           )}
         </div>
 
+        <div className="mt-5 text-center"><DeviceHelp /></div>
         <p className="text-center text-mist text-sm mt-6">
           © 2026 YeboMart by Omevision · Made in Eswatini
         </p>

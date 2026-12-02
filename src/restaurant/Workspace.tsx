@@ -1,4 +1,5 @@
 import { shopNavigation } from '@/lib/shopNavigation';
+import { DeviceHelp } from '@/components/DeviceHelp';
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -87,6 +88,7 @@ export function WorkspaceMore() {
       <h2 className="text-sm font-medium text-mute mb-2">{group === 'Today' ? 'Sales & cash' : group === 'Manage' ? 'Settings & help' : 'Business'}</h2>
       <div className="border border-line divide-y divide-line">{navigation.filter(n=>n.group===group).map(n=><Link key={n.href} to={n.href} className="flex justify-between items-center px-4 py-4 hover:bg-sand"><span>{n.name}</span><span aria-hidden>→</span></Link>)}</div>
     </section>)}
-    <button className="text-sm text-mute underline" onClick={logout}>Sign out</button>
+    <DeviceHelp />
+    <button className="block text-sm text-mute underline" onClick={logout}>Sign out</button>
   </div>;
 }
