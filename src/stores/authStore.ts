@@ -182,7 +182,7 @@ export const useAuthStore = create<AuthState>()(
               const profile = profileFromGrant(grant);
               setSyncContext({ principalId:grant.principalId,shopId:grant.shopId,mode:grant.mode },undefined,true,grant.exp*1000);
               set({ ...profile, isAuthenticated:true,isLoading:false,authMode:grant.mode });
-              syncShopLocale(profile.shop);
+              syncShopLocale(profile.shop);resumeSync();
               return;
             }
             const staffToken = localStorage.getItem('yebomart_staff_token');
@@ -226,7 +226,7 @@ export const useAuthStore = create<AuthState>()(
                 setSyncContext({principalId:grant.principalId,shopId:grant.shopId,mode:grant.mode},undefined,true,grant.exp*1000);
                 set({...profile,isAuthenticated:true,isLoading:false,authMode:grant.mode});
                 syncShopLocale(profile.shop);
-                useDeviceStore.setState({connectionError:'Connection unavailable. Working from this device’s saved data.'});
+                useDeviceStore.setState({connectionError:'Connection unavailable. Working from this device’s saved data.'});resumeSync();
                 return;
               }
               await get().logout(); return;

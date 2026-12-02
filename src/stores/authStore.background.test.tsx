@@ -4,7 +4,9 @@ import {useState} from 'react';
 vi.mock('@/api/client',()=>({default:{getMe:vi.fn(),setSessionExpiredCallback:vi.fn(),clearAllTokens:vi.fn()},NETWORK_ERROR:'Network error. Please try again.'}));
 vi.mock('@/lib/yeboid',()=>({getAccessToken:vi.fn()}));
 vi.mock('@/offline/session',()=>({savedSession:vi.fn(),profileFromGrant:vi.fn(),prepareDeviceSession:vi.fn()}));
-vi.mock('@/stores/syncStore',()=>({useSyncStore:{setState:vi.fn(),getState:()=>({refreshPending:vi.fn(),replay:vi.fn()})},waitForSyncDrain:()=>Promise.resolve()}));
+const queueActions=vi.hoisted(()=>({refreshPending:vi.fn(),replay:vi.fn()}));
+vi.mock('@/stores/syncStore',()=>({useSyncStore:{setState:vi.fn(),getState:()=>queueActions},waitForSyncDrain:()=>Promise.resolve()}));
+import {savedSession,profileFromGrant} from '@/offline/session';
 import api,{NETWORK_ERROR} from '@/api/client';
 import {setSyncContext,getSyncContext,getSyncToken,usingOfflineLease} from '@/lib/outboxContext';
 import {useAuthStore} from './authStore';
@@ -21,3 +23,5 @@ it('opens the verified sync gate on reconnect without closing the tender dialog'
  vi.mocked(api.getMe).mockResolvedValue({data:profile});render(<Screen/>);fireEvent.click(screen.getByText('Cash'));await act(()=>useAuthStore.getState().loadUser(true));expect(screen.getByRole('dialog')).toBeInTheDocument();expect(getSyncToken()).toBe('staff-token');expect(usingOfflineLease()).toBe(false);
 });
 it('still closes the offline gate when a reachable server explicitly rejects the session',async()=>{vi.mocked(api.getMe).mockResolvedValue({error:'Session expired',status:401});await useAuthStore.getState().loadUser(true);expect(getSyncContext()).toBeNull();expect(useAuthStore.getState().isAuthenticated).toBe(false);});
+
+it('recounts durable pending work immediately when restoring an offline session',async()=>{vi.mocked(api.getMe).mockResolvedValue({error:NETWORK_ERROR});vi.mocked(savedSession).mockResolvedValue({principalId:'QA',shopId:'shop',mode:'staff',exp:Math.floor(Date.now()/1000)+3600} as any);vi.mocked(profileFromGrant).mockReturnValue(profile);await useAuthStore.getState().loadUser();expect(usingOfflineLease()).toBe(true);expect(queueActions.refreshPending).toHaveBeenCalled();expect(getSyncToken()).toBeNull();});
