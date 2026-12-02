@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReportTotals, SalesReport } from '@/api/client';
@@ -91,7 +92,7 @@ beforeEach(() => {
   });
 });
 it('reconciles returns and unknown evidence on screen, CSV and printable PDF', async () => {
-  const { container } = render(<Reports />);
+  const { container } = render(<MemoryRouter><Reports /></MemoryRouter>);
   await screen.findByText('Sales and return reconciliation');
   expect(screen.getAllByText(/Profit is incomplete/).length).toBe(2);
   const print = within(container.querySelector('#report-print') as HTMLElement);
@@ -105,7 +106,7 @@ it('reconciles returns and unknown evidence on screen, CSV and printable PDF', a
   expect(rows).toContainEqual(['Profit complete', 'No']);
 });
 it.each(['Products', 'Staff'])('exports the %s tab using the same reconciliation columns as print', async (tab) => {
-  const { container } = render(<Reports />);
+  const { container } = render(<MemoryRouter><Reports /></MemoryRouter>);
   await screen.findByText('Sales and return reconciliation');
   fireEvent.click(
     screen.getByRole('button', {
@@ -123,7 +124,7 @@ it.each(['Products', 'Staff'])('exports the %s tab using the same reconciliation
 });
 it('surfaces report failure without substituting cached sale-only profit', async () => {
   mocks.getSalesReport.mockResolvedValue({ error: 'Network unavailable' });
-  render(<Reports />);
+  render(<MemoryRouter><Reports /></MemoryRouter>);
   expect(await screen.findByText('Network unavailable')).toBeInTheDocument();
   expect(screen.queryByText('Sales and return reconciliation')).not.toBeInTheDocument();
 });

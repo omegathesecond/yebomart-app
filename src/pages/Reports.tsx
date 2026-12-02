@@ -1,3 +1,4 @@
+import { BusinessInsights } from '@/components/BusinessInsights';
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -305,6 +306,7 @@ export function Reports() {
         </div>
       </div>
 
+      <BusinessInsights />
       {/* Tabs + export actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex gap-2">

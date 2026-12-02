@@ -920,6 +920,8 @@ class ApiClient {
       message?: string;
       suggestions?: string[];
       assistantName?: string;
+      toolsUsed?: string[];
+      reviewActions?: { label: string; to: string; state: unknown }[];
     }>('/api/ai/chat', {
       method: 'POST',
       body: JSON.stringify({ message, context }),

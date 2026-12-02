@@ -1,3 +1,4 @@
+import { ScannerInput } from '@/components/scanner/ScannerInput';
 import { getErrorMessage } from '@/utils/errorMessages';
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
@@ -107,7 +108,13 @@ export function POS() {
   const handleBarcodeScan = (barcode: string) => {
     const product = getProductByBarcode(barcode);
     if (product) {
+      if (product.trackStock !== false && items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0) >= product.quantity) {
+        showToast(`${product.name} has no more available stock`, 'error');
+        return;
+      }
       addItem(product);
+      setSearchQuery('');
+      showToast(`Added: ${product.name}`, 'success');
       setShowScanner(false);
     } else {
       showToast(`Product not found: ${barcode}`, 'error');
@@ -259,6 +266,8 @@ export function POS() {
             <span className="text-sm font-medium">Scan Mode</span>
           </Link>
         </div>
+
+        <ScannerInput onScan={handleBarcodeScan} enabled={!isProcessing && !showScanner && !showCashModal && !showDiscountModal && !showReceipt && !showCustomerPicker} />
 
         {/* Product Grid */}
         <div className="flex-1 overflow-y-auto space-y-6 pr-2">

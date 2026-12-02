@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowDownTrayIcon,
   ExclamationTriangleIcon,
@@ -89,11 +89,26 @@ export function Stock() {
   // Clear the history state after so a refresh / back-nav doesn't re-trigger it.
   useEffect(() => {
     const state = location.state as
-      | { openReceive?: boolean; showAlerts?: boolean }
+      | { openReceive?: boolean; openAdjust?: boolean; showAlerts?: boolean; stockDraft?: { productId: string; quantity: number; costPrice?: number; note?: string; direction?: 'add' | 'remove' } }
       | null;
-    if (state?.openReceive) setShowReceive(true);
+    if (state?.openReceive) {
+      setShowReceive(true);
+      if (state.stockDraft) {
+        setReceiveProduct(state.stockDraft.productId);
+        setReceiveQty(String(state.stockDraft.quantity));
+        setReceiveCostPrice(state.stockDraft.costPrice === undefined ? '' : String(state.stockDraft.costPrice));
+        setReceiveNote(state.stockDraft.note || '');
+      }
+    }
+    if (state?.openAdjust && state.stockDraft) {
+      setAdjustProduct(state.stockDraft.productId);
+      setAdjustQty(String(state.stockDraft.quantity));
+      setAdjustDirection(state.stockDraft.direction || 'remove');
+      setAdjustNote(state.stockDraft.note || '');
+      setShowAdjust(true);
+    }
     if (state?.showAlerts) setFilter('low');
-    if (state?.openReceive || state?.showAlerts) {
+    if (state?.openReceive || state?.openAdjust || state?.showAlerts) {
       navigate(location.pathname, { replace: true, state: null });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -309,6 +324,10 @@ export function Stock() {
 
   return (
     <div className="space-y-6">
+      <div className="border border-line p-4 flex flex-wrap items-center justify-between gap-3">
+        <div><p className="eyebrow">Yebo AI · inventory tools</p><p className="text-sm mt-2">Ask what to restock, check slow stock, or prepare a receipt for review.</p></div>
+        <Link className="btn btn-secondary min-h-11" to="/assistant?ask=What%20should%20I%20restock%20for%20the%20next%207%20days%3F%20Check%20stock%2C%20sales%20velocity%20and%20suppliers.">Ask about my inventory →</Link>
+      </div>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

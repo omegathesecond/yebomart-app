@@ -1,0 +1,96 @@
+import { useEffect, useRef, useState } from 'react';
+
+interface Props {
+  onScan: (code: string) => void;
+  enabled?: boolean;
+  captureKeys?: boolean;
+}
+
+/** HID readers arrive as keyboard input, whether paired over Bluetooth or USB. */
+export function ScannerInput({ onScan, enabled = true, captureKeys = true }: Props) {
+  const input = useRef<HTMLInputElement>(null);
+  const [code, setCode] = useState('');
+  const [lastCode, setLastCode] = useState('');
+  const [help, setHelp] = useState(false);
+  const callback = useRef(onScan);
+  callback.current = onScan;
+
+  const receive = (value: string) => {
+    const barcode = value.trim();
+    if (!barcode) return;
+    setLastCode(barcode);
+    setCode('');
+    callback.current(barcode);
+  };
+
+  useEffect(() => {
+    if (!enabled || !captureKeys) return;
+    let buffer = '';
+    let last = 0;
+    const reset = () => { buffer = ''; last = 0; };
+    const listen = (event: KeyboardEvent) => {
+      // Never capture cash amounts, customer details, chat, or product fields.
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], .modal-backdrop') ||
+          document.querySelector('.modal-backdrop, [role="dialog"]') ||
+          event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.repeat) {
+        reset();
+        return;
+      }
+      const now = performance.now();
+      if (now - last > 150) buffer = '';
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        if (buffer.length >= 3) {
+          event.preventDefault();
+          event.stopPropagation();
+          const scanned = buffer;
+          reset();
+          setLastCode(scanned);
+          callback.current(scanned);
+        } else reset();
+      } else if (event.key.length === 1) {
+        buffer = (buffer + event.key).slice(-256);
+        last = now;
+      } else if (event.key !== 'Shift') reset();
+    };
+    window.addEventListener('keydown', listen, true);
+    window.addEventListener('blur', reset);
+    return () => {
+      window.removeEventListener('keydown', listen, true);
+      window.removeEventListener('blur', reset);
+    };
+  }, [enabled, captureKeys]);
+
+  return (
+    <section className="border border-line bg-sand p-3 mb-3" aria-label="Bluetooth and USB scanner">
+      <div className="flex items-center justify-between gap-3 mb-2">
+        <p className="text-sm font-medium">Bluetooth / USB scanner</p>
+        <button type="button" className="text-xs underline min-h-11 px-2" onClick={() => setHelp(!help)} aria-expanded={help}>
+          {help ? 'Hide setup' : 'Set up scanner'}
+        </button>
+      </div>
+      {help && <div className="text-sm text-mute space-y-2 mb-3">
+        <p>For your FUSSEN 1501, choose Bluetooth keyboard (HID) mode using its manual, then pair it in Android Settings → Bluetooth. For USB, connect its receiver or cable using your POS device’s supported USB adapter.</p>
+        <p>Set the scanner to send Enter (CR) or Tab after each barcode. Tap the field below, then scan a product. The received code appears here; scanning at the till adds the matching product.</p>
+        <p>If nothing appears, test in Android’s notes app. If it also receives nothing, check the scanner’s mode and pairing. YeboMart cannot confirm a Bluetooth connection until it receives input.</p>
+      </div>}
+      <div className="flex gap-2">
+        <input ref={input} aria-label="Scanner barcode" type="text" inputMode="none" autoComplete="off" spellCheck={false}
+          className="input min-w-0 flex-1" placeholder="Tap here, then scan" value={code} disabled={!enabled}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === 'Tab') {
+              e.preventDefault();
+              e.stopPropagation();
+              receive(e.currentTarget.value);
+            }
+          }} />
+        <button type="button" className="btn btn-secondary min-h-11" disabled={!enabled} onClick={() => {
+          if (code.trim()) receive(code);
+          input.current?.focus();
+        }}>{code.trim() ? 'Use code' : 'Ready to scan'}</button>
+      </div>
+      <p className="text-xs text-mute mt-2" role="status">{lastCode ? `Received: ${lastCode}` : 'Waiting for a scan. Pair the reader in Android settings first.'}</p>
+    </section>
+  );
+}

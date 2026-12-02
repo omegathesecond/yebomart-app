@@ -1,3 +1,4 @@
+import { BusinessInsights } from '@/components/BusinessInsights';
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useAuthStore } from "@/stores/authStore";
@@ -136,6 +137,7 @@ export function Overview() {
           </div>
         </div>
       )}
+      {f && d.navigation.some(n => n.href === "/assistant") && <BusinessInsights />}
       <section>
         <h2 className="text-lg font-semibold mb-4">Your next step</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
