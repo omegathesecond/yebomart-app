@@ -1,32 +1,32 @@
+import {usingOfflineLease} from '@/lib/outboxContext';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BanknotesIcon, CalculatorIcon, LockOpenIcon } from '@heroicons/react/24/outline';
 import api, { type CashSession } from '@/api/client';
 import { formatCurrency } from '@/types';
 
-/**
- * Persistent till indicator for the POS. Shows whether a cash drawer is open
- * (with the live cash tally) and links to the Cash Up page to open a till or
- * cash up. Self-contained: fetches its own state, fails quietly to a neutral
- * "open a till" prompt (a banner is not a vital path — the Cash Up page surfaces
- * real errors loudly via toast).
- */
+/** Cash drawer status must remain unknown when its request fails. */
 export function TillBanner() {
   const [session, setSession] = useState<CashSession | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [error,setError]=useState('');const [attempt,setAttempt]=useState(0);
+  const offline=!navigator.onLine||usingOfflineLease();
 
   useEffect(() => {
     let active = true;
-    api.getCurrentCashSession().then((res) => {
-      if (!active) return;
-      if (!res.error) setSession(res.data ?? null);
-      setLoaded(true);
-    });
+    setLoaded(false);setError('');
+    if(!offline)void (async()=>{
+      try{const response=await api.getCurrentCashSession();if(!active)return;if(response.error||response.data===undefined)throw new Error(response.error||'The cash drawer status was not confirmed.');setSession(response.data);}
+      catch(error){if(active)setError(error instanceof Error?error.message:'Cash drawer status could not load.');}
+      finally{if(active)setLoaded(true);}
+    })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [offline,attempt]);
 
+  if(offline)return <div role="status" className="mb-3 px-4 py-2.5 border border-line text-sm text-mute">Cash drawer totals will refresh when the connection returns. Sales can still be saved on this device.</div>;
+  if(error)return <div role="alert" className="mb-3 px-4 py-2.5 border border-brick/30 text-sm text-brick">Cash drawer status could not load. {error} <button className="underline" onClick={()=>setAttempt(n=>n+1)}>Retry drawer status</button></div>;
   if (!loaded) return null;
 
   const isOpen = session?.status === 'OPEN';
@@ -46,8 +46,7 @@ export function TillBanner() {
             <span className="w-2.5 h-2.5 rounded-full bg-ok animate-pulse shrink-0" />
             <BanknotesIcon className="w-5 h-5 text-ok shrink-0" />
             <span className="text-sm text-ok truncate">
-              Till open · cash {formatCurrency(session?.cashSalesTotal ?? 0)} · expected{' '}
-              {formatCurrency(session?.expectedCash ?? session?.openingFloat ?? 0)}
+              {Number.isFinite(session?.cashSalesTotal)&&Number.isFinite(session?.expectedCash)?<>Till open · cash {formatCurrency(session!.cashSalesTotal!)} · expected {formatCurrency(session!.expectedCash!)}</>:<>Till open · cash totals unavailable</>}
             </span>
           </>
         ) : (

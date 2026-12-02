@@ -1,3 +1,4 @@
+import type { DeviceProduct, DevicePhoto, DeviceSession, DeviceReceipt, LocalCapture } from '@/offline/types';
 import Dexie, { type Table } from 'dexie';
 import type { 
   Shop, 
@@ -33,8 +34,23 @@ export class YeboMartDB extends Dexie {
   syncQueue!: Table<SyncQueueItem>;
   subscription!: Table<Subscription>;
 
+  deviceProducts!: Table<DeviceProduct>;
+  devicePhotos!: Table<DevicePhoto>;
+  deviceSessions!: Table<DeviceSession>;
+  deviceReceipts!: Table<DeviceReceipt>;
+  deviceCaptures!: Table<LocalCapture>;
+  deviceMeta!: Table<{ key: string; value: unknown }>;
+
   constructor() {
     super('YeboMartDB');
+    this.version(3).stores({
+      deviceProducts: 'key, scope, [scope+id], [scope+product.barcode]',
+      devicePhotos: 'key, scope, updatedAt',
+      deviceSessions: 'fingerprint',
+      deviceReceipts: 'key, scope, operationId',
+      deviceCaptures: 'id, scope, status, createdAt',
+      deviceMeta: 'key',
+    });
 
     // Version 2: Multi-shop support with country fields
     this.version(2).stores({
@@ -358,7 +374,8 @@ export async function clearDatabase(): Promise<void> {
   try {
     // All ordinary tables are disposable caches. The existing outbox is the
     // sole durable record of unacknowledged financial operations.
-    const caches = db.tables.filter(table => table.name !== 'syncQueue');
+    const durable = new Set(['syncQueue', 'deviceProducts', 'devicePhotos', 'deviceReceipts', 'deviceCaptures', 'deviceMeta']);
+    const caches = db.tables.filter(table => !durable.has(table.name));
     await db.transaction('rw', caches, () => Promise.all(caches.map(table => table.clear())));
     console.log('YeboMart database cleared on logout');
   } catch (error) {

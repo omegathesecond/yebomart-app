@@ -1,3 +1,5 @@
+import {ScanCelebration,useScanCelebration} from '@/components/scanner/ScanCelebration';
+import {ProductPhoto} from '@/components/ProductPhoto';
 import { UnknownBarcode } from '@/components/scanner/UnknownBarcode';
 import { ScannerInput } from '@/components/scanner/ScannerInput';
 import { getErrorMessage } from '@/utils/errorMessages';
@@ -43,6 +45,7 @@ const DISCOUNT_REASONS = [
 ];
 
 export function POS() {
+  const {scan,celebrate}=useScanCelebration();
   const { user, shop } = useAuthStore();
   const { products, loadAll, getProductByBarcode } = useInventoryStore();
   const {
@@ -110,11 +113,11 @@ export function POS() {
   const handleBarcodeScan = (barcode: string) => {
     const product = getProductByBarcode(barcode);
     if (product) {
-      if (product.trackStock !== false && items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0) >= product.quantity) {
+      if (product.trackStock !== false && useCartStore.getState().items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0) >= product.quantity) {
         showToast(`${product.name} has no more available stock`, 'error');
         return;
       }
-      addItem(product);
+      addItem(product);celebrate(product,useCartStore.getState().items.filter(i=>i.productId===product.id).reduce((n,i)=>n+i.quantity,0));
       setSearchQuery('');
       showToast(`Added: ${product.name}`, 'success');
       setShowScanner(false);
@@ -270,7 +273,7 @@ export function POS() {
         </div>
 
         {unknownBarcode && <UnknownBarcode code={unknownBarcode} onDismiss={() => setUnknownBarcode('')} />}
-      <ScannerInput onScan={handleBarcodeScan} enabled={!unknownBarcode && !isProcessing && !showScanner && !showCashModal && !showDiscountModal && !showReceipt && !showCustomerPicker} />
+      <ScanCelebration scan={scan}/><ScannerInput onScan={handleBarcodeScan} enabled={!unknownBarcode && !isProcessing && !showScanner && !showCashModal && !showDiscountModal && !showReceipt && !showCustomerPicker} />
 
         {/* Product Grid */}
         <div className="flex-1 overflow-y-auto space-y-6 pr-2">
@@ -300,6 +303,7 @@ export function POS() {
                           hasPack ? 'rounded-b-none border-b-0' : ''
                         }`}
                       >
+                        <div className="h-20 mb-2"><ProductPhoto product={product}/></div>
                         <div className="flex items-start justify-between gap-1.5">
                           <h4 className="line-clamp-2 text-[13.5px] font-medium leading-[1.3]">
                             {product.name}

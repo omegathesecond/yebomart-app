@@ -1,3 +1,4 @@
+import {ProductPhoto} from '@/components/ProductPhoto';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -59,11 +60,11 @@ export function Products() {
             {products.length} product{products.length !== 1 ? 's' : ''} in catalog
           </p>
         </div>
-        <Link to="/products/new">
+        <div className="flex gap-2"><Link to="/products/capture" className="btn btn-secondary">Photo + barcode</Link><Link to="/products/new">
           <Button variant="primary" leftIcon={<PlusIcon className="w-5 h-5" />}>
             Add Product
           </Button>
-        </Link>
+        </Link></div>
       </div>
 
       {/* Filters */}
@@ -131,9 +132,9 @@ export function Products() {
                 }`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  {product.imageUrl && (
+                  {(product.imageUrl||product.captureId) && (
                     <div className="h-9 w-9 shrink-0 overflow-hidden border border-line bg-sand">
-                      <img src={product.imageUrl} alt="" className="h-full w-full object-cover" />
+                      <ProductPhoto product={product}/>
                     </div>
                   )}
                   <div className="min-w-0">
@@ -215,12 +216,12 @@ export function Products() {
             }
           </p>
           {!searchQuery && !categoryFilter && (
-            <Link to="/products/new">
+            <div className="flex gap-2"><Link to="/products/capture" className="btn btn-secondary">Photo + barcode</Link><Link to="/products/new">
               <Button variant="primary">
                 <PlusIcon className="w-5 h-5" />
                 Add Product
               </Button>
-            </Link>
+            </Link></div>
           )}
         </Card>
       )}

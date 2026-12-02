@@ -1,3 +1,4 @@
+import {normalizeProfile} from '@/lib/shopProfile';
 // YeboMart PWA API Client
 //
 // Two auth flows live behind this client:
@@ -542,7 +543,7 @@ class ApiClient {
 
     let response: Response;
     try {
-      response = await fetch(url, { ...options, headers });
+      response = await fetch(url, { ...options, headers, signal:options.signal??AbortSignal.timeout(15000) });
     } catch {
       return { error: NETWORK_ERROR };
     }
@@ -647,16 +648,10 @@ class ApiClient {
 
   async getMe(token?: string): Promise<ApiResponse<{ user: User; shop: Shop; subscription: Subscription | null }>> {
     const response = await this.request<{ shop: Shop; role?: string; user?: User; subscription?: Subscription }>(
-      '/api/auth/me', {}, { token },
+      '/api/auth/me', {signal:AbortSignal.timeout(4000)}, { token },
     );
     if (!response.data) return { ...response, data: undefined };
-    const { shop, role, user, subscription } = response.data;
-    if (!shop?.id || (!user && role !== 'OWNER')) return { error: 'Sign-in returned an incomplete business profile.' };
-    const normalized = user ? { ...user, shopId: shop.id, role: user.role.toLowerCase() as User['role'] } : {
-      id: shop.id, shopId: shop.id, name: shop.ownerName, phone: shop.ownerPhone,
-      role: 'owner' as const, pin: '', isActive: true, createdAt: shop.createdAt,
-    };
-    return { ...response, data: { shop, user: normalized, subscription: subscription ?? null } };
+    try{return {...response,data:normalizeProfile(response.data)};}catch(error){return {error:error instanceof Error?error.message:'Sign-in profile is incomplete.'};}
   }
 
   // ── Notification settings ─────────────────────────────────────────────

@@ -1,3 +1,4 @@
+import {stageCapture,pairCapture} from '@/offline/captures';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeftIcon, QrCodeIcon, CheckIcon, PlusIcon, XMarkIcon, BuildingStorefrontIcon, ExclamationTriangleIcon, PhotoIcon } from '@heroicons/react/24/outline';
@@ -12,7 +13,6 @@ import { getDefaultCategories, getCategoryAttributes } from '@/data/shopTypes';
 import { api } from '@/api/client';
 import { useWorkspace } from '@/restaurant/shared';
 import { ProductEntry, type ProductEntryDetails } from '@/components/ProductEntry';
-import { prepareProductPhoto } from '@/lib/productPhoto';
 
 export function ProductForm() {
   const navigate = useNavigate();
@@ -51,6 +51,7 @@ export function ProductForm() {
   // imagePreviewUrl is a local blob preview shown only while a new file is
   // uploading, then discarded in favor of the real url.
   const [imageUrl, setImageUrl] = useState('');
+  const [captureId,setCaptureId]=useState<string|null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState('');
@@ -102,7 +103,7 @@ export function ProductForm() {
           packSize: product.packSize?.toString() || '',
           packPrice: product.packPrice?.toString() || ''
         });
-        setImageUrl(product.imageUrl || '');
+        setImageUrl(product.imageUrl || '');setCaptureId(product.captureId||null);
 
         // Load existing attributes
         if (product.attributes) {
@@ -185,11 +186,8 @@ export function ProductForm() {
     let nextImage = details.imageUrl;
     if (photo) {
       setIsUploadingImage(true);
-      try {
-        const response = await api.uploadImage(photo);
-        if (!response.data?.url) throw new Error(response.error || 'The product photo could not be saved.');
-        nextImage = response.data.url;
-      } finally { setIsUploadingImage(false); }
+      try {const capture=await stageCapture(photo);setCaptureId(capture.id);setImagePreviewUrl(URL.createObjectURL(capture.preview));nextImage=undefined;}
+      finally{setIsUploadingImage(false);}
     }
     setFormData(prev => ({ ...prev, name: details.name || prev.name, category: details.category || prev.category,
       barcode: prev.barcode || details.barcode }));
@@ -218,26 +216,15 @@ export function ProductForm() {
     setIsUploadingImage(true);
 
     try {
-      const prepared = await prepareProductPhoto(file);
-      const response = await api.uploadImage(prepared);
-      if (response.data?.url) {
-        setImageUrl(response.data.url);
-      } else {
-        // Upload failed — surface loudly, keep whatever image was there
-        // before, never fabricate a fallback url.
-        setImageUploadError(response.error || 'Failed to upload image. Please try again.');
-      }
+      const capture=await stageCapture(file);setCaptureId(capture.id);setImageUrl('');
+      setImagePreviewUrl(URL.createObjectURL(capture.preview));
     } catch (error) {
-      setImageUploadError(error instanceof Error ? error.message : 'The photo could not be uploaded.');
-    } finally {
-      setIsUploadingImage(false);
-      setImagePreviewUrl(null);
-      URL.revokeObjectURL(objectUrl);
-    }
+      setImageUploadError(error instanceof Error?error.message:'The photo could not be saved on this device.');setImagePreviewUrl(null);
+    } finally {setIsUploadingImage(false);URL.revokeObjectURL(objectUrl);}
   };
 
   const handleRemoveImage = () => {
-    setImageUrl('');
+    setImageUrl('');setCaptureId(null);setImagePreviewUrl(null);
     setImageUploadError('');
   };
 
@@ -294,7 +281,9 @@ export function ProductForm() {
         }
       });
       
+      if(captureId&&formData.barcode)await pairCapture(captureId,formData.barcode);
       const productData = {
+        ...(captureId?{captureId}:isEdit?{captureId:null}:{}),
         shopId: shop.id,
         name: formData.name.trim(),
         category: formData.category || undefined,
@@ -455,7 +444,7 @@ export function ProductForm() {
                   onChange={handleImageSelect}
                   aria-label="Product photo"
                 />
-                {imageUrl && !isUploadingImage && (
+                {(imageUrl||captureId) && !isUploadingImage && (
                   <button
                     type="button"
                     onClick={handleRemoveImage}
@@ -850,7 +839,7 @@ export function ProductForm() {
             <span className="font-medium">
               {supplierLinkFailed
                 ? `Product ${isEdit ? 'updated' : 'saved'}, but suppliers couldn't be linked`
-                : `Product ${isEdit ? 'updated' : 'added'} successfully!`}
+                : `Product ${isEdit ? 'updated' : 'added'} on this device. Sync status is shown above.`}
             </span>
           </div>
         </div>

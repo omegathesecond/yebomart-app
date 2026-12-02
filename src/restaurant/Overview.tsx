@@ -1,9 +1,10 @@
+import {usingOfflineLease} from '@/lib/outboxContext';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ShoppingBagIcon, PlusIcon, ArchiveBoxIcon, ArrowRightIcon } from '@heroicons/react/24/outline';
 import { useAuthStore } from '@/stores/authStore';
 import { call, money, type Navigation } from './api';
-import { ErrorMessage, Loading } from './shared';
+import {useWorkspace, ErrorMessage, Loading } from './shared';
 interface OverviewData {
   name: string;
   currency: string;
@@ -15,12 +16,15 @@ interface OverviewData {
   navigation: Navigation[];
 }
 export function Overview() {
+  const workspace=useWorkspace();
+  const offline=!navigator.onLine||usingOfflineLease();
   const shop = useAuthStore(s => s.shop);
   const q = useQuery({
     queryKey: ['overview', shop?.id],
     queryFn: () => call<OverviewData>('/workspace/overview'),
-    refetchInterval: 15000,
+    refetchInterval: 15000,enabled:!offline,
   });
+  if((offline||q.error)&&workspace.data)return <div className="space-y-5 max-w-lg"><h1 className="text-3xl font-semibold">Your shop</h1><p className="text-mute">Working from this device. Saved sales, stock changes and photos will sync when your connection returns.</p>{workspace.data.navigation.some(n=>n.href==='/pos')&&<Link to="/pos" className="btn btn-primary w-full min-h-20">Open the till</Link>}{workspace.data.navigation.some(n=>n.href==='/products')&&<div className="flex gap-3"><Link to="/products" className="btn btn-secondary flex-1">Products</Link><Link to="/products/capture" className="btn btn-secondary flex-1">Photo + barcode</Link></div>}{workspace.data.navigation.some(n=>n.href==='/stock')&&<Link to="/stock" className="btn btn-secondary w-full">Check stock</Link>}</div>;
   if (q.isPending) return <Loading />;
   if (q.error) return <ErrorMessage error={q.error} />;
   const d = q.data;

@@ -1,3 +1,4 @@
+import {usingOfflineLease} from '@/lib/outboxContext';
 import {useWorkspace} from '@/restaurant/shared';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -41,7 +42,8 @@ export function TopBar() {
   const workspace=useWorkspace();
   const { shop } = useAuthStore();
   const { shops, currentShop } = useShopStore();
-  const { alerts, isOnline } = useInventoryStore();
+  const { alerts, isOnline:linkOnline } = useInventoryStore();
+  const isOnline=linkOnline&&!usingOfflineLease();
   const [currentTime, setCurrentTime] = useState(new Date());
   const [showNotifications, setShowNotifications] = useState(false);
 

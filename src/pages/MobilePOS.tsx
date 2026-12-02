@@ -1,3 +1,5 @@
+import {ScanCelebration,useScanCelebration} from '@/components/scanner/ScanCelebration';
+import {ProductPhoto} from '@/components/ProductPhoto';
 import { UnknownBarcode } from '@/components/scanner/UnknownBarcode';
 import { ScannerInput } from '@/components/scanner/ScannerInput';
 import { getErrorMessage } from '@/utils/errorMessages';
@@ -26,6 +28,7 @@ import { ReceiptModal, type ReceiptSale } from '@/components/pos/ReceiptModal';
 import { CustomerPicker } from '@/components/CustomerPicker';
 
 export function MobilePOS() {
+  const {scan,celebrate}=useScanCelebration();
   const navigate = useNavigate();
   const { user, shop } = useAuthStore();
   const { loadAll, getProductByBarcode, searchProducts } = useInventoryStore();
@@ -92,7 +95,9 @@ export function MobilePOS() {
     }
 
     if (product) {
-      addItem(product);
+      const inCart=useCartStore.getState().items.filter(i=>i.productId===product.id).reduce((n,i)=>n+i.quantity*(i.isPack?(product.packSize||1):1),0);
+      if(product.trackStock!==false&&inCart>=product.quantity){setScanFeedback({type:'error',message:product.name+' has no more available stock'});return;}
+      addItem(product);celebrate(product,useCartStore.getState().items.filter(i=>i.productId===product.id).reduce((n,i)=>n+i.quantity,0));
       setScanFeedback({ type: 'success', message: `Added: ${product.name}` });
       // Haptic feedback if available
       if (navigator.vibrate) {
@@ -117,9 +122,9 @@ export function MobilePOS() {
     // frame debouncing is deliberately confined to handleBarcodeScan.
     const product = getProductByBarcode(barcode);
     if (!product) { setUnknownBarcode(barcode); setCameraEnabled(false); return; }
-    const inCart = items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0);
+    const inCart = useCartStore.getState().items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0);
     if (product.trackStock !== false && inCart >= product.quantity) { showError(`${product.name} has no more available stock`); return; }
-    addItem(product);
+    addItem(product);celebrate(product,useCartStore.getState().items.filter(i=>i.productId===product.id).reduce((n,i)=>n+i.quantity,0));
     setScanFeedback({ type: 'success', message: `Added: ${product.name}` });
   };
 
@@ -214,7 +219,7 @@ export function MobilePOS() {
 
   // Add product from search
   const handleAddFromSearch = (product: Product) => {
-    addItem(product);
+    addItem(product);celebrate(product,useCartStore.getState().items.filter(i=>i.productId===product.id).reduce((n,i)=>n+i.quantity,0));
     setSearchQuery('');
     setShowSearchResults(false);
     setScanFeedback({ type: 'success', message: `Added: ${product.name}` });
@@ -338,7 +343,7 @@ export function MobilePOS() {
         <div><p className="font-semibold text-sm">Scan & sell</p><p className="text-xs text-mute">{shop?.name}</p></div>
       </header>
       {unknownBarcode && <UnknownBarcode code={unknownBarcode} onDismiss={() => setUnknownBarcode('')} />}
-      <ScannerInput onScan={handleHardwareScan} enabled={!unknownBarcode && !isProcessing && !showCashModal && !showReceipt && !showCustomerPicker} />
+      <ScanCelebration scan={scan}/><ScannerInput onScan={handleHardwareScan} enabled={!unknownBarcode && !isProcessing && !showCashModal && !showReceipt && !showCustomerPicker} />
       <button className="btn btn-secondary min-h-11 shrink-0" type="button" onClick={() => { setCameraEnabled(!cameraEnabled); setScannerError(null); }}>{cameraEnabled ? 'Turn camera off' : 'Use camera instead'}</button>
       {scanFeedback && !cameraEnabled && <div role={scanFeedback.type === 'error' ? 'alert' : 'status'} className={`px-4 py-2 text-sm shrink-0 ${scanFeedback.type === 'error' ? 'bg-bad/10 text-bad' : 'bg-ok/10 text-ok'}`}>{scanFeedback.message}</div>}
       {/* Scanner Section - ~25% of screen */}
@@ -510,17 +515,7 @@ export function MobilePOS() {
                 >
                   {/* Product thumbnail */}
                   <div className="w-12 h-12 rounded-full bg-shade flex items-center justify-center flex-shrink-0 overflow-hidden">
-                    {item.product.imageUrl ? (
-                      <img
-                        src={item.product.imageUrl}
-                        alt={item.product.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span className="text-xl text-mute">
-                        {item.product.name.charAt(0).toUpperCase()}
-                      </span>
-                    )}
+                    <ProductPhoto product={item.product} className="w-12 h-12 object-contain rounded-lg"/>
                   </div>
 
                   {/* Product info */}

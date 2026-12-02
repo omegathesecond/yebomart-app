@@ -1,3 +1,5 @@
+import { deviceWorkspace } from '@/offline/session';
+import { usingOfflineLease } from '@/lib/outboxContext';
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/authStore";
 import { call, type Workspace } from "./api";
@@ -5,7 +7,8 @@ export function useWorkspace() {
   const { shop, user, isAuthenticated } = useAuthStore();
   return useQuery({
     queryKey: ["workspace", shop?.id, user?.id],
-    queryFn: () => call<Workspace>("/workspace"),
+    queryFn: () => !navigator.onLine || usingOfflineLease() ? deviceWorkspace() : call<Workspace>("/workspace"),
+    networkMode: "always",
     enabled: isAuthenticated,
     staleTime: 10000,
     refetchInterval: 30000,

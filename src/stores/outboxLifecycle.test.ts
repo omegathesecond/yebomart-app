@@ -17,6 +17,7 @@ import { getSyncContext, setSyncContext } from '@/lib/outboxContext';
 import { useAuthStore } from './authStore';
 import { useCartStore } from './cartStore';
 import { useSyncStore, waitForSyncDrain } from './syncStore';
+import {saveSnapshot} from '@/offline/products';
 import type { Product, Sale, Shop, User } from '@/types';
 
 function shopFixture(id = 'shop'): Shop {
@@ -35,7 +36,7 @@ function userFixture(id = 'cashier', shopId = 'shop'): User {
 }
 function saleResponse(id: string): Awaited<ReturnType<typeof api.createSale>> {
   const data: Sale = {
-    id, shopId: 'shop', userId: 'cashier', subtotal: 10, discount: 0,
+    stockUpdates:[],id, shopId: 'shop', userId: 'cashier', subtotal: 10, discount: 0,
     totalAmount: 10, paymentMethod: 'cash', items: [], createdAt: new Date(),
   };
   return { data };
@@ -58,6 +59,7 @@ async function login(id = 'cashier', shopId = 'shop') {
   await useSyncStore.getState().refreshPending();
 }
 async function sale() {
+  const context=getSyncContext()!;if(!(await db.deviceProducts.where('scope').equals(`${context.mode}:${context.principalId}:${context.shopId}`).count()))await saveSnapshot([{id:'bread',shopId:'shop',name:'Bread',sellPrice:10,quantity:100,isActive:true} as Product],context);
   useCartStore.getState().addItem({ id: 'bread', shopId: 'shop', name: 'Bread', sellPrice: 10 } as Product);
   const receipt = await useCartStore.getState().checkout('cashier', 'shop');
   expect(receipt?.pendingSync).toBe(true);
@@ -186,7 +188,7 @@ describe('durable, session-scoped POS outbox', () => {
 
   it('logout with zero pending sales clears every ordinary cache', async () => {
     await login();
-    const caches = db.tables.filter(table => table.name !== 'syncQueue');
+    const caches = db.tables.filter(table => !['syncQueue','deviceProducts','devicePhotos','deviceSessions','deviceReceipts','deviceCaptures','deviceMeta'].includes(table.name));
     for (const table of caches) await table.put({ id: 'cached' });
     await useAuthStore.getState().logout();
     for (const table of caches) expect(await table.count()).toBe(0);
@@ -241,7 +243,9 @@ describe('durable, session-scoped POS outbox', () => {
       started();
       return new Promise(resolve => { respond = resolve; });
     });
-    const load = useAuthStore.getState().loadUser();
+    online(true);
+    online(true);
+  const load = useAuthStore.getState().loadUser();
     await requested;
     await useAuthStore.getState().logout();
     respond(meResponse());
@@ -255,7 +259,8 @@ describe('durable, session-scoped POS outbox', () => {
   });
 
   it('refuses checkout without a verified session or with products from another shop', async () => {
-    useCartStore.getState().addItem({ id: 'bread', shopId: 'shop', name: 'Bread', sellPrice: 10 } as Product);
+    const context=getSyncContext();if(context&&!(await db.deviceProducts.where('scope').equals(`${context.mode}:${context.principalId}:${context.shopId}`).count()))await saveSnapshot([{id:'bread',shopId:'shop',name:'Bread',sellPrice:10,quantity:100,isActive:true} as Product],context);
+  useCartStore.getState().addItem({ id: 'bread', shopId: 'shop', name: 'Bread', sellPrice: 10 } as Product);
     expect(await useCartStore.getState().checkout('cashier', 'shop')).toBeNull();
     await login('cashier', 'other-shop');
     expect(await useCartStore.getState().checkout('cashier', 'other-shop')).toBeNull();
@@ -307,7 +312,9 @@ it.each(['yebomart_staff_token', 'yebomart.accessToken'])(
       started();
       return new Promise(resolve => { respond = resolve; });
     });
-    const load = useAuthStore.getState().loadUser();
+    online(true);
+    online(true);
+  const load = useAuthStore.getState().loadUser();
     await requested;
     expect(api.getMe).toHaveBeenCalledWith('token-A');
     localStorage.setItem(key, 'token-B');
@@ -330,7 +337,7 @@ it('rejects an owner token returned after another tab replaces shared credential
   await login();
   await sale();
   localStorage.removeItem('yebomart_staff_token');
-  localStorage.setItem('yebomart.accessToken', 'owner-A');
+  localStorage.removeItem('yebomart.accessToken');
   let resolveToken!: (value: string) => void;
   let started!: () => void;
   const requested = new Promise<void>(resolve => { started = resolve; });
@@ -338,6 +345,7 @@ it('rejects an owner token returned after another tab replaces shared credential
     started();
     return new Promise(resolve => { resolveToken = resolve; });
   });
+  online(true);
   const load = useAuthStore.getState().loadUser();
   await requested;
   localStorage.setItem('yebomart.accessToken', 'owner-B');

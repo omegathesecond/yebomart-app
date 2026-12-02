@@ -39,11 +39,12 @@ it.each(['yebomart_staff_token', 'yebomart.accessToken'])(
     setSyncContext({ principalId: 'A', shopId: 'shop-A', mode: 'staff' }, 'verified-A');
     vi.mocked(fetch).mockImplementation(async (_url, options) => {
       expect(options?.headers).toMatchObject({ Authorization: 'Bearer verified-A', 'X-Shop-Id': 'shop-A' });
+      if(!options?.body)return new Response(JSON.stringify({data:[]}),{status:200});
       expect(JSON.parse(options?.body as string).localId).toBe('stable-A');
-      return new Response(JSON.stringify({ data: { id: 'ack-A' } }), { status: 200 });
+      return new Response(JSON.stringify({ data: { id: 'ack-A', stockUpdates: [] } }), { status: 200 });
     });
     await useSyncStore.getState().replay();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(fetch).mock.calls.filter(call=>(call[1] as RequestInit)?.method==='POST')).toHaveLength(1);
     expect(yeboid.getAccessToken).not.toHaveBeenCalled();
     expect(await db.syncQueue.count()).toBe(0);
   },
@@ -53,7 +54,7 @@ it.each([200, 401])('credential changes during an HTTP %s replay cannot substitu
   vi.stubGlobal('fetch', vi.fn(async (_url, options: RequestInit) => {
     expect(options.headers).toMatchObject({ Authorization: 'Bearer verified-A', 'X-Shop-Id': 'shop-A' });
     localStorage.setItem('yebomart_staff_token', 'token-B');
-    return new Response(JSON.stringify(status === 200 ? { data: { id: 'ack-A' } } : {}), { status });
+    return new Response(JSON.stringify(status === 200 ? { data: { id: 'ack-A', stockUpdates: [] } } : {}), { status });
   }));
   await useSyncStore.getState().replay();
   expect(fetch).toHaveBeenCalledTimes(1);

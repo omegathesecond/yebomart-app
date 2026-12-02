@@ -1,8 +1,10 @@
+import { savedSession, profileFromGrant, prepareDeviceSession } from '@/offline/session';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { User, Shop, Subscription } from '@/types';
-import api from '@/api/client';
-import { credentialSnapshot, setSyncContext, verifiedOwnerId } from '@/lib/outboxContext';
+import api, { NETWORK_ERROR } from '@/api/client';
+import { useDeviceStore } from '@/offline/state';
+import { credentialSnapshot, getSyncContext, usingOfflineLease, setSyncContext, verifiedOwnerId } from '@/lib/outboxContext';
 import { useSyncStore, waitForSyncDrain } from '@/stores/syncStore';
 import { clearDatabase } from '@/lib/db';
 import { useLocaleStore } from '@/stores/localeStore';
@@ -57,7 +59,7 @@ interface AuthState {
   staffLogin: (phone: string, pin: string) => Promise<boolean>;
 
   logout: () => Promise<void>;
-  loadUser: () => Promise<void>;
+  loadUser: (background?: boolean) => Promise<void>;
   updateShop: (updates: Partial<Shop>) => Promise<{ success: boolean; error?: string }>;
 }
 
@@ -111,6 +113,7 @@ export const useAuthStore = create<AuthState>()(
           set({ user: profile.data.user, shop: profile.data.shop, subscription: profile.data.subscription,
             isAuthenticated: true, isLoading: false, authMode: 'owner' });
           syncShopLocale(profile.data.shop);
+          await prepareDeviceSession(accessToken);
           resumeSync();
           return { success: true, isNewShop: data.isNewShop };
         },
@@ -136,6 +139,7 @@ export const useAuthStore = create<AuthState>()(
               authMode: 'staff',
             });
             syncShopLocale(data.shop);
+            await prepareDeviceSession(data.token);
             resumeSync();
             return true;
           } catch (err) {
@@ -155,23 +159,34 @@ export const useAuthStore = create<AuthState>()(
           set({ user: null, shop: null, subscription: null,
             isAuthenticated: false, authMode: null, isLoading: false });
           loggingOut = (async () => {
+            const [{useCartStore},{useInventoryStore}]=await Promise.all([import('./cartStore'),import('./inventoryStore')]);
+            useCartStore.getState().clear();useInventoryStore.getState().clearAll();
+            useDeviceStore.setState({ready:false,lastSyncedAt:null,connectionError:null,photoError:null,photosPending:0});
             await waitForSyncDrain();
             await clearDatabase();
           })();
           try { await loggingOut; } finally { loggingOut = null; }
         },
 
-        loadUser: async () => {
+        loadUser: async (background = false) => {
           await loggingOut;
           const revision = ++authRevision;
           let isCurrent = () => revision === authRevision;
           try {
-            setSyncContext(null);
-            useSyncStore.setState({ pendingCount: 0 });
-            set({ isLoading: true });
+            const keepScreen=background&&get().isAuthenticated&&!!getSyncContext();
+            if(!keepScreen){setSyncContext(null);useSyncStore.setState({pendingCount:0});set({isLoading:true});}
 
+            if (!navigator.onLine) {
+              const grant = await savedSession();
+              if (revision !== authRevision) return;
+              const profile = profileFromGrant(grant);
+              setSyncContext({ principalId:grant.principalId,shopId:grant.shopId,mode:grant.mode },undefined,true,grant.exp*1000);
+              set({ ...profile, isAuthenticated:true,isLoading:false,authMode:grant.mode });
+              syncShopLocale(profile.shop);resumeSync();
+              return;
+            }
             const staffToken = localStorage.getItem('yebomart_staff_token');
-            const yeboidToken = staffToken ? null : await yeboid.getAccessToken();
+            const yeboidToken = staffToken ? null : localStorage.getItem('yebomart.accessToken') || await yeboid.getAccessToken();
             if (revision !== authRevision) return;
             if (localStorage.getItem('yebomart_staff_token') !== staffToken ||
               (!staffToken && localStorage.getItem('yebomart.accessToken') !== yeboidToken)) {
@@ -187,7 +202,12 @@ export const useAuthStore = create<AuthState>()(
               return;
             }
 
-            const { data, error } = await api.getMe(staffToken || yeboidToken!);
+            let response = await api.getMe(staffToken || yeboidToken!);
+            if(response.status===401&&!staffToken&&revision===authRevision){
+              const fresh=await yeboid.getAccessToken();
+              if(fresh&&fresh!==yeboidToken){await get().loadUser(background);return;}
+            }
+            const {data,error}=response;
             if (revision !== authRevision) return;
             if (!isCurrent()) {
               // Another tab installed credentials while /me was in flight.
@@ -198,8 +218,18 @@ export const useAuthStore = create<AuthState>()(
               return;
             }
             if (error || !data) {
-              await get().logout();
-              return;
+              if (error === NETWORK_ERROR) {
+                if(background&&getSyncContext()&&usingOfflineLease()){useDeviceStore.setState({connectionError:'Connection unavailable. Working from this device’s saved data.'});return;}
+                const grant = await savedSession();
+                if (!isCurrent()) return;
+                const profile=profileFromGrant(grant);
+                setSyncContext({principalId:grant.principalId,shopId:grant.shopId,mode:grant.mode},undefined,true,grant.exp*1000);
+                set({...profile,isAuthenticated:true,isLoading:false,authMode:grant.mode});
+                syncShopLocale(profile.shop);
+                useDeviceStore.setState({connectionError:'Connection unavailable. Working from this device’s saved data.'});resumeSync();
+                return;
+              }
+              await get().logout(); return;
             }
 
             setSyncContext({ principalId: staffToken ? data.user.id : verifiedOwnerId(yeboidToken!),
@@ -213,6 +243,7 @@ export const useAuthStore = create<AuthState>()(
               authMode: staffToken ? 'staff' : 'owner',
             });
             syncShopLocale(data.shop);
+            await prepareDeviceSession(staffToken || yeboidToken!);
             resumeSync();
           } catch (err) {
             console.error('Failed to load user:', err);

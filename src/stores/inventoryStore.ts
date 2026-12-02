@@ -1,3 +1,4 @@
+import {normalizeGtin} from '@/lib/barcode';
 import { create } from 'zustand';
 import type { 
   Product, 
@@ -11,6 +12,23 @@ import type {
 } from '@/types';
 import api from '@/api/client';
 import {call,type Workspace} from '@/restaurant/api';
+import {getSyncContext,usingOfflineLease} from '@/lib/outboxContext';
+import {db} from '@/lib/db';
+import {readProducts,enqueue,pendingFor,scopeFor,onDeviceChange} from '@/offline/products';
+import {refreshProducts} from '@/offline/refresh';
+import {useSyncStore} from './syncStore';
+import {useDeviceStore} from '@/offline/state';
+
+async function localInventory(){
+ const context=getSyncContext();if(!context)return;
+ const products=await readProducts(context);if(getSyncContext()!==context)return;
+ const alerts:LowStockAlert[]=products.filter(p=>p.trackStock!==false&&p.quantity<=p.reorderAt).map(p=>({id:'alert-'+p.id,productId:p.id,productName:p.name,currentQty:p.quantity,reorderAt:p.reorderAt,severity:p.quantity<=0?'out':p.quantity<=p.reorderAt*.5?'critical':'low',createdAt:new Date()}));
+ useInventoryStore.setState({products,alerts});
+}
+function currentContext(){const c=getSyncContext();if(!c)throw new Error('Sign in to this shop first.');return c;}
+async function queueChange(table:string,data:unknown,action:'create'|'update'='create',id=crypto.randomUUID()){
+ const context=currentContext();await enqueue(table,action,data,context,id);await localInventory();await useSyncStore.getState().refreshPending();void useSyncStore.getState().replay();
+}
 
 interface InventoryState {
   products: Product[];
@@ -86,49 +104,46 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
   isOnline: navigator.onLine,
   error: null,
 
-  // Load all data directly from API
-  loadAll: async (_shopId: string) => {
-    set({ isLoading: true, error: null });
-    try {
+  loadAll: async (shopId: string) => {
+    const context=currentContext();if(context.shopId!==shopId)throw new Error('Select the signed-in shop.');
+    set({isLoading:true,error:null});
+    try{
+      const snapshot=await db.deviceMeta.get('snapshot:'+scopeFor(context));
+      await localInventory();
+      const hasLocal=!!snapshot || (await pendingFor(context)).length>0;
+      if(!hasLocal){
+        if(!navigator.onLine||usingOfflineLease())throw new Error('This shop has no saved catalogue yet. Connect once to download its products.');
+        await refreshProducts(context);await localInventory();
+      }else if(navigator.onLine&&!usingOfflineLease()){
+        void useSyncStore.getState().replay();
+      }
+      if(getSyncContext()!==context)return;
+      useDeviceStore.setState({ready:true,lastSyncedAt:snapshot?.value as number || useDeviceStore.getState().lastSyncedAt});
+      set({isLoading:false,lastSync:snapshot?new Date(snapshot.value as number):null});
+      if(!navigator.onLine||usingOfflineLease())return;
+      void (async()=>{
       const workspace=await call<Workspace>('/workspace');
       const can=(href:string)=>workspace.navigation.some(n=>n.href===href);
-      let allProducts:Product[]=[];
-      if(!workspace.kitchen&&(workspace.modules.includes('sell')||workspace.modules.includes('catalogue')||workspace.modules.includes('restaurant'))){
-        let page=1;
-        while(true){const response=await api.getProducts({page,limit:100});if(response.error||!response.data)throw new Error(response.error||'Products could not load.');allProducts.push(...response.data);if(response.data.length<100)break;page++;}
-      }
-      let sales:Sale[]=[];let staff:User[]=[];let expenses:Expense[]=[];
-      if(can('/sales')){const response=await api.getSales();if(response.error||!response.data)throw new Error(response.error||'Sales could not load.');sales=response.data.map(s=>({...s,createdAt:new Date(s.createdAt),paymentMethod:s.paymentMethod.toLowerCase() as Sale['paymentMethod'],items:s.items}));}
-      if(can('/staff')){const response=await api.getStaff();if(response.error||!response.data)throw new Error(response.error||'Team could not load.');staff=response.data.map(u=>({...u,role:String(u.role).toLowerCase() as User['role'],createdAt:new Date(u.createdAt)}));}
-      if(can('/expenses')){const response=await api.listExpenses({limit:100});if(response.error||!response.data)throw new Error(response.error||'Expenses could not load.');expenses=response.data.expenses;}
-      // Calculate low stock alerts from products
-      const alerts: LowStockAlert[] = allProducts
-        .filter(p => p.isActive && p.trackStock !== false && p.quantity <= p.reorderAt)
-        .map(p => ({
-          id: `alert-${p.id}`,
-          productId: p.id,
-          productName: p.name,
-          currentQty: p.quantity,
-          reorderAt: p.reorderAt,
-          severity: p.quantity === 0 ? 'out' as const : 
-                   p.quantity <= p.reorderAt * 0.5 ? 'critical' as const : 'low' as const,
-          createdAt: new Date()
-        }));
-
-      set({
-        products: allProducts.filter(p => p.isActive),
-        sales: sales.slice(0, 50),
-        staff,
-        expenses,
-        alerts,
-        isLoading: false,
-        lastSync: new Date()
+      const results=await Promise.allSettled([
+        can('/sales')?api.getSales():Promise.resolve(null),
+        can('/staff')?api.getStaff():Promise.resolve(null),
+        can('/expenses')?api.listExpenses({limit:100}):Promise.resolve(null),
+      ]);
+      if(getSyncContext()!==context)return;
+      const failures:string[]=[];
+      results.forEach((result,index)=>{
+        if(result.status==='rejected'){failures.push('Some business data could not refresh.');return;}
+        const response=result.value;if(!response)return;
+        if(response.error||!response.data){failures.push(response.error||'Business data could not refresh.');return;}
+        if(index===0)set({sales:(response.data as Sale[]).map(s=>({...s,createdAt:new Date(s.createdAt),paymentMethod:s.paymentMethod.toLowerCase() as Sale['paymentMethod']})).slice(0,50)});
+        if(index===1)set({staff:(response.data as User[]).map(u=>({...u,role:u.role.toLowerCase() as User['role'],createdAt:new Date(u.createdAt)}))});
+        if(index===2)set({expenses:(response.data as {expenses:Expense[]}).expenses});
       });
-      
-    } catch (error) {
-      console.error('Failed to load inventory data:', error);
-      set({ isLoading: false, error: error instanceof Error ? error.message : 'Failed to load data. Check your connection.' });
-      throw error;
+      if(failures.length)useDeviceStore.setState({connectionError:failures.join(' ')});
+      })().catch(error=>useDeviceStore.setState({connectionError:error instanceof Error?error.message:'Business data could not refresh.'}));
+    }catch(error){
+      const message=error instanceof Error?error.message:'The saved catalogue could not open.';
+      set({isLoading:false,error:message});throw error;
     }
   },
 
@@ -151,66 +166,22 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
     error: null
   }),
 
-  // Products - Direct API calls
   addProduct: async (productData) => {
-    set({ isLoading: true, error: null });
-    try {
-      const { data, error } = await api.createProduct(productData);
-      if (error || !data) {
-        set({ error: error || 'Failed to create product', isLoading: false });
-        throw new Error(error || 'Failed to create product');
-      }
-      
-      set((state) => ({ 
-        products: [...state.products, data],
-        isLoading: false 
-      }));
-      return data.id;
-    } catch (err) {
-      set({ isLoading: false });
-      throw err;
-    }
+    currentContext();const localId=crypto.randomUUID();
+    if(productData.barcode && get().products.some(p=>p.barcode===productData.barcode))throw new Error('This barcode is already in your products.');
+    const {shopId:_shop,isActive:_active,...fields}=productData;
+    await queueChange('products',{...fields,localId},'create',localId);
+    return localId;
   },
-
   updateProduct: async (id, updates) => {
-    set({ isLoading: true, error: null });
-    try {
-      const { data, error } = await api.updateProduct(id, updates);
-      if (error || !data) {
-        set({ error: error || 'Failed to update product', isLoading: false });
-        throw new Error(error || 'Failed to update product');
-      }
-      
-      set((state) => ({
-        products: state.products.map((p) =>
-          p.id === id ? { ...p, ...data } : p
-        ),
-        isLoading: false
-      }));
-    } catch (err) {
-      set({ isLoading: false });
-      throw err;
-    }
+    const context=currentContext();const product=get().products.find(p=>p.id===id);if(!product)throw new Error('Product not found on this device.');
+    const {shopId: _shopId,createdAt:_created,updatedAt:_updated,id:_id,...fields}=updates;
+    for(const key of Object.keys(fields)){const value=(fields as any)[key],previous=(product as any)[key];if(value===undefined||JSON.stringify(value??null)===JSON.stringify(previous??null))delete (fields as any)[key];}
+    if(!Object.keys(fields).length)return;
+    const operationId=crypto.randomUUID();
+    await queueChange('products',{id,operationId,expectedValues:Object.fromEntries(Object.keys(fields).map(key=>[key,(product as any)[key]??null])),updates:fields},'update',operationId);
   },
-
-  deleteProduct: async (id) => {
-    set({ isLoading: true, error: null });
-    try {
-      const { error } = await api.deleteProduct(id);
-      if (error) {
-        set({ error, isLoading: false });
-        throw new Error(error);
-      }
-      
-      set((state) => ({
-        products: state.products.filter((p) => p.id !== id),
-        isLoading: false
-      }));
-    } catch (err) {
-      set({ isLoading: false });
-      throw err;
-    }
-  },
+  deleteProduct: async (id) => {await get().updateProduct(id,{isActive:false});},
 
   searchProducts: (query: string) => {
     if (!query.trim()) return get().products;
@@ -223,69 +194,17 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
   },
 
   getProductByBarcode: (barcode: string) => {
-    return get().products.find(p => p.barcode === barcode);
+    const gtin=normalizeGtin(barcode);return get().products.find(p=>p.barcode===barcode||!!gtin&&!!p.barcode&&normalizeGtin(p.barcode)===gtin);
   },
 
-  // Stock - Direct API calls
-  adjustStock: async (productId, quantity, type, note) => {
-    set({ isLoading: true, error: null });
-    try {
-      const { data, error } = await api.adjustStock(productId, {
-        type,
-        quantity,
-        note
-      });
-      
-      if (error || !data) {
-        set({ error: error || 'Failed to adjust stock', isLoading: false });
-        throw new Error(error || 'Failed to adjust stock');
-      }
-      
-      // Update local state with new product data
-      set((state) => ({
-        products: state.products.map((p) =>
-          p.id === productId ? { ...p, quantity: data.product?.quantity ?? p.quantity } : p
-        ),
-        isLoading: false
-      }));
-    } catch (err) {
-      set({ isLoading: false });
-      throw err;
-    }
+  adjustStock: async (productId,quantity,type,note) => {
+    const product=get().products.find(p=>p.id===productId);if(!product)throw new Error('Product not found.');
+    if(!Number.isInteger(quantity)||!quantity||product.quantity+quantity<0)throw new Error('Enter a valid stock change that keeps the quantity at zero or above.');
+    const localId=crypto.randomUUID();await queueChange('stock',{kind:'adjust',productId,quantity,type,note,localId},'create',localId);
   },
-
-  // Receive stock through the purpose-built /api/stock/receive endpoint (NOT
-  // adjustStock, which is for shrinkage/counts only). When costPrice is given,
-  // the API persists it so margins computed from cost stay correct.
-  receiveStock: async (productId, quantity, note, costPrice) => {
-    set({ isLoading: true, error: null });
-    try {
-      const { data, error } = await api.receiveStock(productId, { quantity, note, costPrice });
-
-      if (error || !data) {
-        set({ error: error || 'Failed to receive stock', isLoading: false });
-        throw new Error(error || 'Failed to receive stock');
-      }
-
-      // The endpoint returns a single-item batch: [{ product, stockLog }].
-      const updated = Array.isArray(data) ? data[0]?.product : (data as unknown as { product: Product })?.product;
-
-      set((state) => ({
-        products: state.products.map((p) =>
-          p.id === productId
-            ? {
-                ...p,
-                quantity: updated?.quantity ?? p.quantity,
-                costPrice: updated?.costPrice ?? p.costPrice,
-              }
-            : p
-        ),
-        isLoading: false,
-      }));
-    } catch (err) {
-      set({ isLoading: false });
-      throw err;
-    }
+  receiveStock: async (productId,quantity,note,costPrice) => {
+    if(!Number.isInteger(quantity)||quantity<=0)throw new Error('Enter a positive whole number of items.');
+    const localId=crypto.randomUUID();await queueChange('stock',{kind:'receive',items:[{productId,quantity,costPrice,note}],localId},'create',localId);
   },
 
   // Alerts - Local only (calculated from products)
@@ -591,3 +510,5 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
     }
   }
 }));
+
+onDeviceChange(()=>{void localInventory().catch(error=>useInventoryStore.setState({error:error instanceof Error?error.message:"Device data could not load."}));});
