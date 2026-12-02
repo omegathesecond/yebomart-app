@@ -17,21 +17,22 @@ import { YeboLogo } from '@/components/ui/YeboLogo';
  */
 
 const pageNames: Record<string, string> = {
-  '/': 'Dashboard',
-  '/pos': 'Point of Sale',
+  '/': 'Home',
+  '/pos': 'Sell',
   '/products': 'Products',
   '/products/new': 'Add Product',
-  '/stock': 'Stock Management',
+  '/stock': 'Stock',
   '/stock/adjust': 'Adjust Stock',
   '/sales': 'Sales History',
   '/reports': 'Reports',
   '/staff': 'Staff Management',
   '/staff/new': 'Add Staff',
-  '/assistant': 'AI Assistant',
+  '/assistant': 'Yebo AI',
   '/billing': 'Billing & Credits',
   '/billing/success': 'Top-up Complete',
   '/billing/cancel': 'Top-up Cancelled',
   '/settings': 'Settings',
+  '/more': 'More',
   '/settings/subscription': 'Subscription',
 };
 
@@ -51,7 +52,7 @@ export function TopBar() {
     return () => clearInterval(timer);
   }, []);
 
-  const pageName = workspace.data?.navigation.find(n=>n.href===location.pathname)?.name || pageNames[location.pathname] || 'YeboMart';
+  const pageName = pageNames[location.pathname] || workspace.data?.navigation.find(n=>n.href===location.pathname)?.name || 'YeboMart';
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-cream">

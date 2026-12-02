@@ -1,11 +1,11 @@
 import { NavLink } from "react-router-dom";
-import { Squares2X2Icon, Bars3Icon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/restaurant/shared";
+import { shopNavigation } from "@/lib/shopNavigation";
+import { NavigationIcon } from './NavigationIcon';
 export function BottomNav() {
   const w = useWorkspace();
   const items = [
-    ...(w.data?.navigation.filter((n) => n.group === "Today").slice(0, 4) ??
-      []),
+    ...shopNavigation(w.data?.navigation ?? [], w.data?.kitchen).primary,
     { name: "More", href: "/more" },
   ];
   return (
@@ -26,11 +26,7 @@ export function BottomNav() {
                 : "border-transparent text-mute")
             }
           >
-            {n.href === "/more" ? (
-              <Bars3Icon className="h-5 w-5" />
-            ) : (
-              <Squares2X2Icon className="h-5 w-5" />
-            )}
+            <NavigationIcon href={n.href} />
             <span className="m text-[9px] text-center">{n.name}</span>
           </NavLink>
         ))}
