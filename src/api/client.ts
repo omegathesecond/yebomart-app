@@ -474,6 +474,15 @@ function mapApiExpense(e: ApiExpense): Expense {
   };
 }
 
+export interface BarcodeEntry {
+  gtin: string; barcode: string; name: string; brand: string; packLabel: string;
+  category: string; imageUrl: string; markets: string[]; source: string; sourceUrl: string;
+}
+export interface ProductPhotoDraft {
+  name: string; brand: string; packLabel: string; barcode: string; category: string;
+  evidence: string; warnings: string[];
+}
+
 class ApiClient {
   // ── Token surface ─────────────────────────────────────────────────────
 
@@ -710,6 +719,14 @@ class ApiClient {
       method: 'POST',
       body: formData,
     });
+  }
+
+  async lookupCatalogue(barcode: string) {
+    return this.request<{ product: BarcodeEntry | null; message: string }>(`/api/catalogue/barcode/${encodeURIComponent(barcode)}`);
+  }
+  async readProductPhoto(file: File) {
+    const body = new FormData(); body.append('file', file);
+    return this.request<ProductPhotoDraft>('/api/catalogue/photo-draft', { method: 'POST', body });
   }
 
   // ── Products ──────────────────────────────────────────────────────────

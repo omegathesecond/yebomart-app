@@ -1,3 +1,4 @@
+import { UnknownBarcode } from '@/components/scanner/UnknownBarcode';
 import { ScannerInput } from '@/components/scanner/ScannerInput';
 import { getErrorMessage } from '@/utils/errorMessages';
 import { useState, useEffect, useRef } from 'react';
@@ -59,6 +60,7 @@ export function POS() {
   const taxBreakdown = useCartTaxBreakdown();
   const cartTotal = taxBreakdown.total;
 
+  const [unknownBarcode, setUnknownBarcode] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showScanner, setShowScanner] = useState(false);
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
@@ -117,7 +119,7 @@ export function POS() {
       showToast(`Added: ${product.name}`, 'success');
       setShowScanner(false);
     } else {
-      showToast(`Product not found: ${barcode}`, 'error');
+      setUnknownBarcode(barcode); setShowScanner(false);
     }
   };
 
@@ -267,7 +269,8 @@ export function POS() {
           </Link>
         </div>
 
-        <ScannerInput onScan={handleBarcodeScan} enabled={!isProcessing && !showScanner && !showCashModal && !showDiscountModal && !showReceipt && !showCustomerPicker} />
+        {unknownBarcode && <UnknownBarcode code={unknownBarcode} onDismiss={() => setUnknownBarcode('')} />}
+      <ScannerInput onScan={handleBarcodeScan} enabled={!unknownBarcode && !isProcessing && !showScanner && !showCashModal && !showDiscountModal && !showReceipt && !showCustomerPicker} />
 
         {/* Product Grid */}
         <div className="flex-1 overflow-y-auto space-y-6 pr-2">

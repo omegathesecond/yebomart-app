@@ -1,3 +1,4 @@
+vi.mock('@/lib/productPhoto', () => ({ prepareProductPhoto: async (file: File) => file }));
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
@@ -35,6 +36,7 @@ let mockParams: { id?: string } = {};
 vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
   useParams: () => mockParams,
+  useSearchParams: () => [new URLSearchParams()],
 }));
 
 import { api } from '@/api/client';
