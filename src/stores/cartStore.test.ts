@@ -33,3 +33,11 @@ describe('credit checkout',()=>{
  it('books zero paid and projects the customer balance',async()=>{await stock(product());useCartStore.getState().setPaymentMethod('credit');useCartStore.getState().setCustomer(customer);const {data,receipt}=await payload();expect(data.customerId).toBe('customer');expect(data.amountPaid).toBe(0);expect(receipt?.customerBalance).toBe(65);});
  it('blocks over-limit credit before durable acceptance',async()=>{await stock(product());useCartStore.getState().setPaymentMethod('credit');useCartStore.getState().setCustomer({...customer,creditLimit:60});expect(await checkout()).toBeNull();expect(useCartStore.getState().error).toMatch(/Credit limit/);expect(await db.syncQueue.count()).toBe(0);});
 });
+
+it('includes earlier offline credit sales when checking the next customer limit',async()=>{
+ const p=product();await stock(p);const customer={id:'credit-repeat',shopId:'shop-1',name:'QA',phone:null,email:null,address:null,creditLimit:75,balance:50,isActive:true,createdAt:'',updatedAt:''};
+ useCartStore.getState().setCustomer(customer);useCartStore.getState().setPaymentMethod('credit');expect((await checkout())?.customerBalance).toBe(65);
+ useCartStore.getState().addItem(p);useCartStore.getState().setCustomer(customer);useCartStore.getState().setPaymentMethod('credit');expect(await checkout()).toBeNull();expect(useCartStore.getState().error).toMatch(/Credit limit/);expect(await db.syncQueue.count()).toBe(1);
+});
+
+it('still returns the saved receipt if reading sync status fails after durable acceptance',async()=>{await stock(product());vi.spyOn(db.deviceReceipts,'get').mockRejectedValueOnce(new Error('Device read interrupted'));const result=await checkout();expect(result?.pendingSync).toBe(true);expect(await db.syncQueue.count()).toBe(1);expect(useCartStore.getState().items).toHaveLength(0);expect(useSyncStore.getState().lastError).toMatch(/Sale saved/);});

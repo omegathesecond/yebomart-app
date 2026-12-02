@@ -159,6 +159,9 @@ export const useAuthStore = create<AuthState>()(
           set({ user: null, shop: null, subscription: null,
             isAuthenticated: false, authMode: null, isLoading: false });
           loggingOut = (async () => {
+            const [{useCartStore},{useInventoryStore}]=await Promise.all([import('./cartStore'),import('./inventoryStore')]);
+            useCartStore.getState().clear();useInventoryStore.getState().clearAll();
+            useDeviceStore.setState({ready:false,lastSyncedAt:null,connectionError:null,photoError:null,photosPending:0});
             await waitForSyncDrain();
             await clearDatabase();
           })();

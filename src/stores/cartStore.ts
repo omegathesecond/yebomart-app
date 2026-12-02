@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { CartItem, Product, PaymentMethod, Sale, SaleItem } from '@/types';
 import type { Customer } from '@/api/client';
 import {db} from '@/lib/db';
-import {enqueue,scopeFor,readProducts} from '@/offline/products';
+import {enqueue,scopeFor,readProducts,pendingFor} from '@/offline/products';
 import { getSyncContext } from '@/lib/outboxContext';
 import { computeCartTotal } from '@/lib/money';
 import { useSyncStore } from '@/stores/syncStore';
@@ -234,7 +234,18 @@ export const useCartStore = create<CartState>((set, get) => ({
     // Customer's projected new outstanding balance after this credit sale.
     // Online we prefer the authoritative figure the API returns; offline we show
     // this locally-computed projection so the receipt is still meaningful.
-    const projectedBalance = isCredit && customer ? customer.balance + totalAmount : undefined;
+    let projectedBalance = isCredit && customer ? customer.balance + totalAmount : undefined;
+
+    if(isCredit&&customer){
+      try{
+        for(const op of await pendingFor(context)){
+          const saved=op.data as any;
+          if(op.table!=='sales'||saved.paymentMethod!=='CREDIT'||saved.customerId!==customer.id)continue;
+          if(!Number.isFinite(saved.subtotal)||!Number.isFinite(saved.discount))throw new Error('Review the earlier saved credit sale before adding more credit for this customer.');
+          projectedBalance!+=computeTax(saved.subtotal,saved.discount,shopTaxConfig(useAuthStore.getState().shop)).total;
+        }
+      }catch(error){set({error:error instanceof Error?error.message:'Saved credit sales could not be checked.',isProcessing:false});return null;}
+    }
 
     // Enforce the credit limit here, BEFORE we touch the network or the offline
     // outbox. Online the server re-checks this (defence in depth); but offline a
@@ -323,6 +334,14 @@ export const useCartStore = create<CartState>((set, get) => ({
         };
       });
 
+    let accepted=false;
+    const receipt=(confirmed?:Partial<Sale>)=>({
+      ...confirmed,id:confirmed?.id||localId,localId,pendingSync:!confirmed,
+      items:buildReceiptItems(confirmed?.id||localId),subtotal,discount:discountAmount,
+      discountPercent:discount?.percent,discountReason:discount?.reason,
+      tax:confirmed?.tax??tax,totalAmount:confirmed?.totalAmount??totalAmount,
+      paymentMethod,customerBalance:confirmed?.customerBalance??projectedBalance,createdAt:new Date(),
+    } as Sale);
     try {
       const current=await readProducts(context);
       const units=new Map<string,number>();for(const item of saleItems)units.set(item.productId,(units.get(item.productId)||0)+item.quantity);
@@ -330,19 +349,15 @@ export const useCartStore = create<CartState>((set, get) => ({
       // Save before showing a receipt or contacting the server. A browser close
       // after this point leaves one stable operation to replay.
       await enqueue('sales','create',{...payload,offlineAt:new Date().toISOString()},context,localId);
-      await useSyncStore.getState().refreshPending();
+      accepted=true;
       set({items:[],paymentMethod:'cash',discount:null,customer:null,isProcessing:false});
+      await useSyncStore.getState().refreshPending();
       if(navigator.onLine)await useSyncStore.getState().replay();
       const saved=await db.deviceReceipts.get(scopeFor(context)+':'+localId);
       const confirmed=saved?.result as Partial<Sale>|undefined;
-      return {
-        ...confirmed,id:confirmed?.id||localId,localId,pendingSync:!confirmed,
-        items:buildReceiptItems(confirmed?.id||localId),subtotal,discount:discountAmount,
-        discountPercent:discount?.percent,discountReason:discount?.reason,
-        tax:confirmed?.tax??tax,totalAmount:confirmed?.totalAmount??totalAmount,
-        paymentMethod,customerBalance:confirmed?.customerBalance??projectedBalance,createdAt:new Date(),
-      } as Sale;
+      return receipt(confirmed);
     }catch(error){
+      if(accepted){useSyncStore.setState({lastError:'Sale saved on this device. Its sync status could not be read; reconnect and retry sync.'});return receipt();}
       set({isProcessing:false,error:error instanceof Error?error.message:'The sale could not be saved on this device.'});return null;
     }
   }
