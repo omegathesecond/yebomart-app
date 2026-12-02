@@ -25,7 +25,7 @@ export function BusinessInsights() {
         <p className="text-sm text-mute mt-2">Your sales, stock and best sellers, checked with YeboMart’s own business tools.</p></div>
       <button type="button" className="btn btn-primary min-h-11" onClick={generate} disabled={busy}>{busy ? 'Checking your business…' : 'Get business insights'}</button>
     </div>
-    <p className="text-xs text-mute">Uses 0.5 credit after a successful analysis. You can also <Link to="/assistant" className="underline">ask your business assistant</Link> or speak a question.</p>
+    <p className="text-xs text-mute">Included in paid plans; otherwise uses 0.5 credit after a successful analysis. You can also <Link to="/assistant" className="underline">ask your business assistant</Link> or speak a question.</p>
     {error && <div role="alert" className="border-l-2 border-bad p-3 text-bad"><p>{error}</p><Link className="underline text-sm" to="/billing">Check credits</Link></div>}
     {busy && <p role="status" className="text-sm text-mute">Yebo AI is reading the records for this business. This can take a moment.</p>}
     {insights.length > 0 && <><div className="grid gap-4 md:grid-cols-3">{insights.map((i, n) => <article key={n} className="border-t border-line pt-4">

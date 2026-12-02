@@ -30,8 +30,7 @@ export function LowBalanceBanner() {
         <p className="text-sm text-bad flex-1 min-w-0">
           <span className="font-medium">Low credits.</span>{' '}
           <span className="hidden sm:inline">
-            {balance!.available.toLocaleString()} credits left — top up to keep AI &amp; messaging
-            running.
+            {balance!.available.toLocaleString()} wallet credits left. Your included plan allowances still apply.
           </span>
           <span className="sm:hidden">{balance!.available.toLocaleString()} left.</span>
         </p>
