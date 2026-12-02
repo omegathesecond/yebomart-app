@@ -79,7 +79,7 @@ export function ScannerInput({ onScan, enabled = true, captureKeys = true }: Pro
           className="input min-w-0 flex-1" placeholder="Tap here, then scan" value={code} disabled={!enabled}
           onChange={(e) => setCode(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === 'Tab') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && e.currentTarget.value.trim())) {
               e.preventDefault();
               e.stopPropagation();
               receive(e.currentTarget.value);

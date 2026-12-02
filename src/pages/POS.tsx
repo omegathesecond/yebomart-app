@@ -259,11 +259,11 @@ export function POS() {
           {/* Mobile POS link - scan-centric mode */}
           <Link
             to="/pos/mobile"
-            className="px-4 py-2 bg-brand hover:bg-brand text-ink rounded-sharp flex items-center gap-2 transition-colors md:hidden"
-            title="Mobile Scan Mode"
+            className="px-4 py-2 bg-brand hover:bg-brand text-ink rounded-sharp flex items-center gap-2 transition-colors"
+            title="Scanner view for Android POS"
           >
             <DevicePhoneMobileIcon className="w-5 h-5" />
-            <span className="text-sm font-medium">Scan Mode</span>
+            <span className="text-sm font-medium">Reader view</span>
           </Link>
         </div>
 
@@ -281,10 +281,10 @@ export function POS() {
                 {categoryProducts.map((product) => {
                   const inCart = items.find(i => i.productId === product.id && !i.isPack);
                   const inCartPack = items.find(i => i.productId === product.id && i.isPack);
-                  const isLowStock = product.quantity <= product.reorderAt;
-                  const isOutOfStock = product.quantity === 0;
+                  const isLowStock = product.trackStock !== false && product.quantity <= product.reorderAt;
+                  const isOutOfStock = product.trackStock !== false && product.quantity <= 0;
                   const hasPack = product.packSize && product.packPrice;
-                  const canSellPack = hasPack && product.quantity >= (product.packSize || 0);
+                  const canSellPack = hasPack && (product.trackStock === false || product.quantity >= (product.packSize || 0));
 
                   return (
                     <div key={product.id} className="flex flex-col">
@@ -471,7 +471,7 @@ export function POS() {
                     />
                     <button
                       onClick={() => updateQuantity(item.productId, item.quantity + 1, item.isPack)}
-                      disabled={item.quantity >= maxQty}
+                      disabled={item.product.trackStock !== false && item.quantity >= maxQty}
                       aria-label="One more"
                       className="grid h-8 w-8 shrink-0 place-items-center border border-line-strong bg-cream transition-colors hover:border-ink disabled:opacity-40"
                     >
