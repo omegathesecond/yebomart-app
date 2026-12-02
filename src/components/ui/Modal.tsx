@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import type { ReactNode } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { clsx } from 'clsx';
@@ -20,6 +20,7 @@ export function Modal({
   size = 'md',
   showClose = true 
 }: ModalProps) {
+  const titleId = useId();
   const sizes = {
     sm: 'max-w-sm',
     md: 'max-w-md',
@@ -48,7 +49,7 @@ export function Modal({
   if (!isOpen) return null;
 
   return (
-    <div className="modal-backdrop flex items-center justify-center p-4">
+    <div className="modal-backdrop flex items-center justify-center p-3">
       {/* Backdrop click */}
       <div 
         className="absolute inset-0" 
@@ -57,21 +58,25 @@ export function Modal({
 
       {/* Modal content */}
       <div 
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         className={clsx(
-          'relative w-full bg-sand rounded-sharp shadow-2xl border border-line animate-slide-up',
+          'relative flex max-h-[calc(100dvh-24px)] w-full flex-col bg-sand rounded-sharp shadow-2xl border border-line animate-slide-up',
           sizes[size]
         )}
       >
         {/* Header */}
         {(title || showClose) && (
-          <div className="flex items-center justify-between p-4 border-b border-line">
+          <div className="flex shrink-0 items-center justify-between px-4 py-2 border-b border-line">
             {title && (
-              <h2 className="text-lg font-semibold text-ink">{title}</h2>
+              <h2 id={titleId} className="text-lg font-semibold text-ink">{title}</h2>
             )}
             {showClose && (
               <button
                 onClick={onClose}
-                className="p-1 hover:bg-shade rounded-sharp transition-colors ml-auto"
+                aria-label="Close dialog"
+                className="grid h-12 w-12 place-items-center hover:bg-shade rounded-sharp transition-colors ml-auto"
               >
                 <XMarkIcon className="w-5 h-5 text-mute" />
               </button>
@@ -80,7 +85,7 @@ export function Modal({
         )}
 
         {/* Body */}
-        <div className="p-4 max-h-[calc(100vh-200px)] overflow-y-auto">
+        <div className="min-h-0 p-4 overflow-y-auto overscroll-contain">
           {children}
         </div>
       </div>

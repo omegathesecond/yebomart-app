@@ -138,6 +138,68 @@ h1, h2, h3, h4 {
   padding-top: env(safe-area-inset-top, 0);
 }
 
+/* App chrome follows the available screen, including tablet split view. */
+@layer components {
+.app-shell { min-height: 100dvh; }
+.app-sidebar { width: 96px; height: 100dvh; padding-top: env(safe-area-inset-top, 0px); }
+.app-nav-item { flex-direction: column; text-align: center; min-height: 64px; }
+.app-nav-item span { font-size: 12px; line-height: 1.2; }
+.app-content { padding: 16px 16px calc(88px + env(safe-area-inset-bottom, 0px)); }
+.app-shell-till { height: 100dvh; overflow: hidden; }
+.app-shell-till .app-workspace { height: 100%; display: flex; flex-direction: column; min-width: 0; }
+.app-shell-till .app-workspace > :not(main) { flex-shrink: 0; }
+.app-content-till { display: flex; flex: 1; min-height: 0; padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+.pos-workspace { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; gap: 12px; }
+.pos-catalogue { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.pos-catalogue > :not(.pos-product-list) { flex-shrink: 0; }
+.pos-product-list, .pos-cart-items { overscroll-behavior: contain; }
+.pos-product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr)); gap: 8px; }
+.pos-cart { display: none; flex: 1; min-width: 0; min-height: 0; flex-direction: column; overflow-y: auto; }
+.pos-cart > :not(.pos-cart-items) { flex-shrink: 0; }
+.pos-cart-items { flex: 1 0 96px; min-height: 96px; }
+.pos-show-cart .pos-catalogue { display: none; }
+.pos-show-cart .pos-cart { display: flex; }
+.pos-workspace .pos-basket-toggle { display: flex; justify-content: space-between; width: 100%; flex-shrink: 0; min-height: 52px; }
+.pos-cart .pos-cart-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+.pos-item-name { grid-column: 1 / -1; }
+.pos-quantity button, .pos-quantity input { width: 48px; height: 48px; font-size: 16px; }
+.pos-item-amount { overflow-wrap: anywhere; }
+.pos-workspace .pos-product-card + button { min-height: 48px; }
+.pos-workspace button, .pos-workspace a { touch-action: manipulation; }
+.pos-cart button { min-height: 48px; }
+.pos-cart button:not(.btn):not(.pos-quantity button) { min-width: 48px; }
+.pos-search .input { font-size: 16px; }
+
+@media (min-width: 768px) {
+  .app-workspace { margin-left: 96px; }
+  .app-content { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .app-content-till { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .pos-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 352px; gap: 16px; }
+  .pos-show-cart .pos-catalogue { display: flex; }
+  .pos-cart { display: flex; }
+  .pos-workspace .pos-basket-toggle, .pos-workspace .pos-back-to-products { display: none; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .pos-search a { width: 48px; padding-inline: 0; justify-content: center; }
+  .pos-search a span { display: none; }
+}
+@media (min-width: 1024px) {
+  .pos-workspace { grid-template-columns: minmax(0, 1fr) 400px; }
+}
+@media (min-width: 1536px) {
+  .app-sidebar { width: 256px; }
+  .app-workspace { margin-left: 256px; }
+  .app-nav-item { flex-direction: row; text-align: left; min-height: 52px; }
+  .app-nav-item span { font-size: 14px; }
+  .pos-product-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+}
+@media (pointer: coarse) {
+  .app-shell .btn { min-height: 48px; }
+  .app-shell .input, .app-shell .select { min-height: 48px; font-size: 16px; }
+  .modal-backdrop button { min-height: 48px; }
+}
+}
+
 /* ── House utilities ──────────────────────────────────────────────────── */
 
 /* Anything countable — money, quantities, counts, codes, times. Tabular

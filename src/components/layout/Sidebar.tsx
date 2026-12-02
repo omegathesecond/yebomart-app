@@ -15,10 +15,11 @@ export function Sidebar() {
   const navigation = shopNavigation(w.data?.navigation ?? [], w.data?.kitchen);
   const moreActive = navigation.more.some(n => location.pathname === n.href || location.pathname.startsWith(n.href + '/'));
   return (
-    <aside className="on-ink fixed left-0 top-0 z-50 hidden h-screen w-64 flex-col bg-ink md:flex">
-      <div className="border-b border-line-ink px-5 py-4">
-        <YeboLogo onDark size="md" />
-        <p className="m mt-2 truncate text-[10px] uppercase tracking-widest text-mist">
+    <aside className="app-sidebar on-ink fixed left-0 top-0 z-40 hidden flex-col bg-ink md:flex">
+      <div className="border-b border-line-ink px-2 py-4 2xl:px-5">
+        <span className="hidden 2xl:block"><YeboLogo onDark size="md" /></span>
+        <span className="flex justify-center 2xl:hidden" aria-label="YeboMart"><YeboLogo badgeOnly onDark size="md" /></span>
+        <p className="m mt-2 truncate text-center text-[10px] uppercase tracking-widest text-mist 2xl:text-left" title={shop?.name}>
           {shop?.name}
         </p>
       </div>
@@ -30,7 +31,7 @@ export function Sidebar() {
                   to={n.href}
                   end={n.href === "/"}
                   className={({ isActive }) =>
-                    "flex items-center gap-3 border-l-2 px-3 py-2.5 text-[13.5px] transition-colors " +
+                    "app-nav-item flex items-center gap-2 border-l-2 px-2 py-3 text-[13.5px] transition-colors " +
                     ((isActive || (n.href === '/more' && moreActive))
                       ? "border-brand bg-ink-2 font-medium text-cream"
                       : "border-transparent text-mist hover:bg-ink-2 hover:text-cream")
@@ -41,9 +42,9 @@ export function Sidebar() {
                 </NavLink>
               ); })}
       </nav>
-      {navigation.more.some(n => n.href === '/assistant') && <NavLink to="/assistant" className="mx-5 mb-5 flex items-center gap-3 text-sm text-mist hover:text-cream"><SparklesIcon className="h-5 w-5" />Ask Yebo AI</NavLink>}
-      <div className="flex items-center gap-3 border-t border-line-ink px-5 py-4">
-        <div className="min-w-0 flex-1">
+      {navigation.more.some(n => n.href === '/assistant') && <NavLink to="/assistant" className="app-nav-item mx-2 mb-3 flex min-h-12 items-center justify-center gap-2 text-sm text-mist hover:text-cream 2xl:mx-5 2xl:justify-start"><SparklesIcon className="h-5 w-5" /><span>Yebo AI</span></NavLink>}
+      <div className="flex items-center justify-center gap-3 border-t border-line-ink px-2 py-3 2xl:px-5">
+        <div className="hidden min-w-0 flex-1 2xl:block">
           <p className="truncate text-sm">{user?.name}</p>
           <p className="m text-[10px] uppercase text-mist">
             {w.data?.kitchen ? "Kitchen" : user?.role}
@@ -51,7 +52,7 @@ export function Sidebar() {
         </div>
         <button
           aria-label="Sign out"
-          className="p-2 hover:text-brand"
+          className="grid h-12 w-12 shrink-0 place-items-center hover:text-brand"
           onClick={logout}
         >
           <ArrowRightOnRectangleIcon className="h-5 w-5" />
