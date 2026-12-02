@@ -272,7 +272,7 @@ export function AIChat() {
       <details className="border border-line p-3 mb-3 shrink-0">
         <summary className="cursor-pointer text-sm font-medium min-h-8">{tools.length ? `${tools.length} YeboMart business tools` : 'Your business tools'} · inventory, sales & operations</summary>
         {toolsError && <p role="alert" className="text-bad text-sm mt-2">{toolsError}</p>}
-        <p className="text-xs text-mute my-3">Tools read only this business and can prepare stock drafts for your review. Ask a question to choose the right records; stock changes, orders and payments stay in their existing review screens.</p>
+        <p className="text-xs text-mute my-3">Tools read only this business and can prepare stock drafts for your review. Questions use your plan allowance first; Till includes 20 each month. Ask a question to choose the right records; stock changes, orders and payments stay in their existing review screens.</p>
         <div className="max-h-52 overflow-auto grid sm:grid-cols-2 gap-3">{tools.map(t => <div key={t.name}><p className="text-sm font-semibold capitalize">{t.name.replace('yebomart.', '').replaceAll('_', ' ')}</p><p className="text-xs text-mute mt-1">{t.description}</p></div>)}</div>
       </details>
       {/* Messages */}
