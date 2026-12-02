@@ -113,7 +113,7 @@ export function POS() {
   const handleBarcodeScan = (barcode: string) => {
     const product = getProductByBarcode(barcode);
     if (product) {
-      if (product.trackStock !== false && items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0) >= product.quantity) {
+      if (product.trackStock !== false && useCartStore.getState().items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0) >= product.quantity) {
         showToast(`${product.name} has no more available stock`, 'error');
         return;
       }

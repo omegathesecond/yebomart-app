@@ -95,6 +95,8 @@ export function MobilePOS() {
     }
 
     if (product) {
+      const inCart=useCartStore.getState().items.filter(i=>i.productId===product.id).reduce((n,i)=>n+i.quantity*(i.isPack?(product.packSize||1):1),0);
+      if(product.trackStock!==false&&inCart>=product.quantity){setScanFeedback({type:'error',message:product.name+' has no more available stock'});return;}
       addItem(product);celebrate(product,useCartStore.getState().items.filter(i=>i.productId===product.id).reduce((n,i)=>n+i.quantity,0));
       setScanFeedback({ type: 'success', message: `Added: ${product.name}` });
       // Haptic feedback if available
@@ -120,7 +122,7 @@ export function MobilePOS() {
     // frame debouncing is deliberately confined to handleBarcodeScan.
     const product = getProductByBarcode(barcode);
     if (!product) { setUnknownBarcode(barcode); setCameraEnabled(false); return; }
-    const inCart = items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0);
+    const inCart = useCartStore.getState().items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0);
     if (product.trackStock !== false && inCart >= product.quantity) { showError(`${product.name} has no more available stock`); return; }
     addItem(product);celebrate(product,useCartStore.getState().items.filter(i=>i.productId===product.id).reduce((n,i)=>n+i.quantity,0));
     setScanFeedback({ type: 'success', message: `Added: ${product.name}` });

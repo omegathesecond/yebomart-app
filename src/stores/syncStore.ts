@@ -164,7 +164,7 @@ async function pushItem(item: SyncQueueItem, isCurrent: () => boolean): Promise<
     result=await api.request('/api/stock/'+kind,{method:'POST',headers,body:JSON.stringify(payload)},options);
     if(result.data){const products:Product[]=Array.isArray(result.data)?result.data.map((r:any)=>r.product):[result.data.product];if(products.some(p=>!p?.id))throw new Error('The server did not confirm this stock change.');await acknowledge(item.id,result.data,products);return 'success';}
   } else {return {error:`No sync handler for ${item.table}/${item.action}`};}
-  if(result.error===NETWORK_ERROR || (result.status && result.status>=500))return 'retry';
+  if(result.error===NETWORK_ERROR || (result.status && result.status>=500)){await db.syncQueue.update(item.id,{error:result.error||'The server is unavailable. This change remains saved on the device.'});return 'retry';}
   if(result.status===401){void import('@/stores/authStore').then(({useAuthStore})=>waitForSyncDrain().then(()=>useAuthStore.getState().loadUser()));return 'retry';}
   if(result.status)await db.syncQueue.update(item.id,{errorStatus:result.status});
   return {error:result.error || 'The server could not confirm this saved change'};
