@@ -1,4 +1,4 @@
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { clsx } from 'clsx';
@@ -10,6 +10,18 @@ interface ModalProps {
   children: ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
   showClose?: boolean;
+  footer?: ReactNode;
+}
+
+let scrollLocks = 0;
+let originalOverflow = '';
+const openDialogs: symbol[] = [];
+function lockScrolling() {
+  if (scrollLocks++ === 0) {
+    originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  return () => { if (--scrollLocks === 0) document.body.style.overflow = originalOverflow; };
 }
 
 export function Modal({ 
@@ -18,9 +30,13 @@ export function Modal({
   title, 
   children, 
   size = 'md',
-  showClose = true 
+  showClose = true,
+  footer
 }: ModalProps) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
   const sizes = {
     sm: 'max-w-sm',
     md: 'max-w-md',
@@ -31,25 +47,37 @@ export function Modal({
 
   // Handle escape key
   useEffect(() => {
+    if (!isOpen) return;
+    const token = Symbol();
+    openDialogs.push(token);
+    const previousFocus = document.activeElement;
+    if (!dialogRef.current?.contains(previousFocus)) dialogRef.current?.focus({ preventScroll: true });
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (openDialogs.at(-1) !== token) return;
+      if (e.key === 'Escape') closeRef.current();
+      if (e.key === 'Tab' && dialogRef.current) {
+        const controls = Array.from(dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]')).filter(element => element.getClientRects().length);
+        const first = controls[0], last = controls.at(-1);
+        if (!first) { e.preventDefault(); dialogRef.current.focus(); }
+        else if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { e.preventDefault(); last?.focus(); }
+        else if (!e.shiftKey && (document.activeElement === last || document.activeElement === dialogRef.current)) { e.preventDefault(); first.focus(); }
+      }
     };
-
-    if (isOpen) {
-      document.addEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'hidden';
-    }
+    const unlock = lockScrolling();
+    document.addEventListener('keydown', handleEscape);
 
     return () => {
       document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'unset';
+      openDialogs.splice(openDialogs.indexOf(token), 1);
+      unlock();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   return (
-    <div className="modal-backdrop flex items-center justify-center p-3">
+    <div className="modal-backdrop app-dialog flex items-center justify-center p-3">
       {/* Backdrop click */}
       <div 
         className="absolute inset-0" 
@@ -58,11 +86,13 @@ export function Modal({
 
       {/* Modal content */}
       <div 
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         className={clsx(
-          'relative flex max-h-[calc(100dvh-24px)] w-full flex-col bg-sand rounded-sharp shadow-2xl border border-line animate-slide-up',
+          'app-dialog-card relative flex w-full flex-col bg-sand rounded-sharp shadow-2xl border border-line',
           sizes[size]
         )}
       >
@@ -88,6 +118,7 @@ export function Modal({
         <div className="min-h-0 p-4 overflow-y-auto overscroll-contain">
           {children}
         </div>
+        {footer && <div className="shrink-0 border-t border-line p-3">{footer}</div>}
       </div>
     </div>
   );

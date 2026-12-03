@@ -9,7 +9,7 @@ import { LowBalanceBanner } from "./LowBalanceBanner";
 export function Layout() {
   const w = useWorkspace();
   const location = useLocation();
-  const isTill = location.pathname === '/pos';
+  const isTill = location.pathname === '/pos' || location.pathname === '/pos/cart';
   return (
     <div className={`app-shell bg-cream ${isTill ? 'app-shell-till' : ''}`}>
       {/* Desktop Sidebar */}
@@ -21,13 +21,13 @@ export function Layout() {
         <OfflineIndicator />
         {w.data?.role !== "CASHIER" && location.pathname === '/assistant' && <LowBalanceBanner />}
 
-        <main className={`app-content ${isTill ? 'app-content-till' : ''}`}>
+        <main className={`app-content ${isTill ? 'app-content-till' : ''} ${location.pathname === '/pos/cart' ? 'app-content-cart' : ''}`}>
           <Outlet />
         </main>
       </div>
 
       {/* Mobile bottom navigation */}
-      <BottomNav />
+      {location.pathname !== '/pos/cart' && <BottomNav />}
 
     </div>
   );
