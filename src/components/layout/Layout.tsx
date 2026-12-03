@@ -11,7 +11,7 @@ export function Layout() {
   const location = useLocation();
   const isTill = location.pathname === '/pos' || location.pathname === '/pos/cart';
   return (
-    <div className={`app-shell bg-cream ${isTill ? 'app-shell-till' : ''}`}>
+    <div className={`app-shell bg-cream ${isTill ? 'app-shell-till' : ''} ${location.pathname === '/pos/cart' ? 'app-shell-cart' : ''}`}>
       {/* Desktop Sidebar */}
       <Sidebar />
 

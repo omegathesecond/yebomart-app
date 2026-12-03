@@ -1,0 +1,33 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { QuantityInput } from './QuantityInput';
+it('allows an empty intermediate edit and commits the completed quantity once', () => {
+  const commit = vi.fn(), invalid = vi.fn();
+  render(<QuantityInput quantity={2} max={10} onCommit={commit} onInvalid={invalid} />);
+  const input = screen.getByLabelText('Quantity');
+  input.focus();
+  fireEvent.change(input, { target: { value: '' } });
+  expect(input).toHaveFocus();
+  expect(commit).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: '4' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(commit).toHaveBeenCalledExactlyOnceWith(4);
+  expect(invalid).not.toHaveBeenCalled();
+});
+it('restores a blank or cancelled edit and reports invalid stock quantities', () => {
+  const commit = vi.fn(), invalid = vi.fn();
+  render(<QuantityInput quantity={2} max={10} onCommit={commit} onInvalid={invalid} />);
+  const input = screen.getByLabelText('Quantity');
+  fireEvent.change(input, { target: { value: '' } });
+  fireEvent.blur(input);
+  expect(input).toHaveValue(2);
+  fireEvent.change(input, { target: { value: '99' } });
+  fireEvent.blur(input);
+  expect(input).toHaveValue(2);
+  expect(invalid).toHaveBeenCalledWith('Only 10 available. Check the quantity.');
+  input.focus();
+  fireEvent.change(input, { target: { value: '5' } });
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(input).toHaveValue(2);
+  expect(commit).not.toHaveBeenCalled();
+});

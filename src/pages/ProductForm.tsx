@@ -1,6 +1,6 @@
 import {stageCapture,pairCapture} from '@/offline/captures';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import { ArrowLeftIcon, QrCodeIcon, CheckIcon, PlusIcon, XMarkIcon, BuildingStorefrontIcon, ExclamationTriangleIcon, PhotoIcon } from '@heroicons/react/24/outline';
 import { formatCurrency } from '@/types';
 import { Button } from '@/components/ui/Button';
@@ -17,6 +17,8 @@ import { DeviceHelp } from '@/components/DeviceHelp';
 
 export function ProductForm() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = ['/pos', '/pos/mobile'].includes(location.state?.productReturnTo) ? location.state.productReturnTo as string : null;
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const initialBarcode = (searchParams.get('barcode') || '').slice(0, 128);
@@ -353,7 +355,11 @@ export function ProductForm() {
     <h1 ref={successHeading} tabIndex={-1} className="text-2xl font-semibold">Product {isEdit ? 'updated' : 'added'}</h1>
     <p>{formData.name} is saved on this device. Sync status is shown above.</p>
     {supplierLinkFailed && <p role="alert" className="border border-warn p-3">The product saved, but suppliers could not be linked. Open it again to retry the supplier links.</p>}
-    <Button onClick={() => navigate('/products')}>Back to products</Button>
+    <div className="flex flex-wrap gap-3">
+      {returnTo === '/pos/mobile' ? <Button onClick={() => navigate(-1)}>Continue scanning</Button>
+        : workspace.data?.navigation.some(n => n.href === '/pos') && <Button onClick={() => navigate('/pos', { replace: true, state: { productSearch: formData.barcode || formData.name } })}>{returnTo ? 'Back to selling' : 'Go to till'}</Button>}
+      <Button variant="secondary" onClick={() => navigate('/products', { replace: true })}>Back to products</Button>
+    </div>
   </section>;
 
   return (
@@ -362,6 +368,7 @@ export function ProductForm() {
       <div className="flex items-center gap-4 mb-4">
         <button
           onClick={() => navigate(-1)}
+          aria-label="Back"
           className="p-2 hover:bg-sand rounded-sharp"
         >
           <ArrowLeftIcon className="w-5 h-5 text-mute" />

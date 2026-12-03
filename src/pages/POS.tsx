@@ -1,5 +1,6 @@
 import {ScanFeedback,useScanFeedback} from '@/components/scanner/ScanFeedback';
 import { CartLink } from '@/components/pos/CartLink';
+import { QuantityInput } from '@/components/pos/QuantityInput';
 import {ProductPhoto} from '@/components/ProductPhoto';
 import { UnknownBarcode } from '@/components/scanner/UnknownBarcode';
 import { ScannerInput } from '@/components/scanner/ScannerInput';
@@ -78,7 +79,7 @@ export function POS() {
   const cartTotal = taxBreakdown.total;
 
   const [unknownBarcode, setUnknownBarcode] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => typeof location.state?.productSearch === 'string' ? location.state.productSearch : '');
   const [showScanner, setShowScanner] = useState(false);
   const [showPaymentMethods, setShowPaymentMethods] = useState(false);
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
@@ -86,6 +87,25 @@ export function POS() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [lastSale, setLastSale] = useState<ReceiptSale | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const productListRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (unknownBarcode) return;
+    const revealResults = () => {
+      const list = productListRef.current, results = resultsRef.current;
+      if (!list || !results || !list.clientHeight) return;
+      const top = searchQuery.trim() ? results.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop : 0;
+      list.scrollTo({ top, behavior: 'instant' });
+    };
+    revealResults();
+    if (!searchQuery.trim()) return;
+    window.addEventListener('resize', revealResults);
+    window.visualViewport?.addEventListener('resize', revealResults);
+    return () => {
+      window.removeEventListener('resize', revealResults);
+      window.visualViewport?.removeEventListener('resize', revealResults);
+    };
+  }, [searchQuery, unknownBarcode]);
   
   // Discount modal state
   const [showDiscountModal, setShowDiscountModal] = useState(false);
@@ -97,6 +117,12 @@ export function POS() {
   const [showCashModal, setShowCashModal] = useState(false);
   const [cashReceived, setCashReceived] = useState('');
   const [changeAmount, setChangeAmount] = useState(0);
+
+  const closeDiscount = () => {
+    setShowDiscountModal(false);
+    setDiscountValue('');
+    setDiscountReason('');
+  };
 
   // Check if user can apply discounts
   const canDiscount = user?.role === 'owner' || user?.role === 'manager' || user?.canDiscount;
@@ -136,6 +162,7 @@ export function POS() {
       setSearchQuery('');
       setShowScanner(false);
     } else {
+      setSearchQuery('');
       setUnknownBarcode(barcode); setShowScanner(false);
     }
   };
@@ -210,6 +237,7 @@ export function POS() {
     // Capture the booked-to customer's name before checkout clears the cart, so
     // the credit receipt can name them.
     const creditCustomerName = method === 'credit' ? customer?.name : undefined;
+    const receiptCustomerPhone = customer?.phone || undefined;
 
     setPaymentMethod(method);
     setIsProcessing(true);
@@ -233,6 +261,7 @@ export function POS() {
           changeGiven: changeGiven,
           pendingSync: sale.pendingSync,
           customerName: creditCustomerName,
+          customerPhone: receiptCustomerPhone,
           customerBalance: sale.customerBalance,
         });
         setShowReceipt(true);
@@ -250,14 +279,13 @@ export function POS() {
   const handleCloseReceipt = () => {
     setShowReceipt(false);
     setLastSale(null);
+    if (cartPage) backToSelling();
   };
 
   return (
     <div className={`pos-workspace ${cartPage ? 'pos-cart-page' : ''}`}>
       {/* Products Section */}
       <section className="pos-catalogue" aria-label="Products for sale">
-        {/* Cash-drawer status — open till / cash up */}
-        <TillBanner />
         {/* Search Bar */}
         <div className="pos-search flex flex-wrap gap-2 mb-3">
           <div className="min-w-0 flex-1 basis-40">
@@ -289,8 +317,12 @@ export function POS() {
             <DevicePhoneMobileIcon className="w-5 h-5" />
             <span className="text-sm font-medium">Reader</span>
           </Link>
+          <CartLink className="pos-search-cart btn btn-secondary">Cart · {items.reduce((count, item) => count + item.quantity, 0)}</CartLink>
         </div>
 
+        {/* Product Grid */}
+        <div ref={productListRef} className="pos-product-list min-h-0 flex-1 overflow-y-auto pr-1">
+          <TillBanner />
         {unknownBarcode && <UnknownBarcode code={unknownBarcode} onDismiss={() => setUnknownBarcode('')} />}
         <ScanFeedback scan={scan}/>
         <details className="mb-2 shrink-0 border-b border-line">
@@ -298,8 +330,7 @@ export function POS() {
           <ScannerInput onScan={handleBarcodeScan} enabled={!cartPage && !unknownBarcode && !showPaymentMethods && !isProcessing && !showScanner && !showCashModal && !showDiscountModal && !showReceipt && !showCustomerPicker} />
         </details>
 
-        {/* Product Grid */}
-        <div className="pos-product-list flex-1 overflow-y-auto space-y-6 pr-1">
+          <div ref={resultsRef} className="space-y-6">
           {Object.entries(productsByCategory).map(([category, categoryProducts]) => (
             <div key={category}>
               <div className="sticky top-0 z-10 mb-3 flex items-center gap-3 bg-cream py-1.5">
@@ -320,13 +351,13 @@ export function POS() {
                       <button
                         onClick={() => !isOutOfStock && addItem(product)}
                         disabled={isOutOfStock}
-                        className={`pos-product-card flex min-h-[112px] flex-1 flex-col justify-between text-left ${
+                        className={`pos-product-card flex flex-1 flex-col justify-between text-left ${
                           inCart ? 'is-in-cart' : ''
                         } ${isOutOfStock ? 'opacity-60 cursor-not-allowed' : ''} ${
                           hasPack ? 'rounded-b-none border-b-0' : ''
                         }`}
                       >
-                        <div className="h-20 mb-2"><ProductPhoto product={product}/></div>
+                        <div className="pos-product-photo"><ProductPhoto product={product}/></div>
                         <div className="flex items-start justify-between gap-1.5">
                           <h4 className="line-clamp-2 text-[15px] font-medium leading-[1.3]">
                             {product.name}
@@ -385,13 +416,14 @@ export function POS() {
               <p className="text-sm text-mist">Try a different search term</p>
             </div>
           )}
+          </div>
         </div>
       </section>
 
       {/* Cart Section */}
       <section id="pos-basket" aria-label="Current sale" className="pos-cart bg-sand/50 rounded-sharp border border-line/50">
         {/* Cart Header */}
-        <div className="p-4 border-b border-line space-y-3">
+        <div className="pos-cart-heading border-b border-line">
           <div className="flex items-center justify-between">
             {cartPage && <button type="button" className="btn btn-secondary" onClick={backToSelling}><ArrowLeftIcon className="h-5 w-5" />Back</button>}
             <h2 ref={cartHeading} tabIndex={-1} className="text-lg font-semibold text-ink">Cart</h2>
@@ -487,22 +519,9 @@ export function POS() {
                     >
                       <MinusIcon className="h-3.5 w-3.5" />
                     </button>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min="1"
-                      max={maxQty}
-                      value={item.quantity}
-                      onChange={(e) => {
-                        const qty = parseInt(e.target.value) || 0;
-                        if (qty <= 0) {
-                          removeItem(item.productId, item.isPack);
-                        } else {
-                          updateQuantity(item.productId, qty, item.isPack);
-                        }
-                      }}
-                      aria-label="Quantity"
-                      className="m border-y border-line-strong bg-cream px-0 text-center font-semibold focus:outline-none"
+                    <QuantityInput quantity={item.quantity} max={item.product.trackStock !== false ? maxQty : undefined}
+                      onCommit={quantity => updateQuantity(item.productId, quantity, item.isPack)}
+                      onInvalid={message => showToast(message, 'error')}
                     />
                     <button
                       onClick={() => updateQuantity(item.productId, item.quantity + 1, item.isPack)}
@@ -584,9 +603,9 @@ export function POS() {
           </div>
         )}
         </div>
-        <footer className="pos-checkout-footer p-4 border-t border-line space-y-3">
-          <div className="flex items-center justify-between gap-3"><span className="text-sm text-mute">Amount due</span><strong className="m text-2xl">{formatCurrency(cartTotal)}</strong></div>
-          <Button className="w-full" size="lg" disabled={!items.length || isProcessing} onClick={() => setShowPaymentMethods(true)}>Choose payment</Button>
+        <footer className="pos-checkout-footer border-t border-line">
+          <div className="pos-footer-total"><span className="text-sm text-mute">Amount due</span><strong className="m text-2xl">{formatCurrency(cartTotal)}</strong></div>
+          <Button className="pos-pay-action" size="lg" disabled={!items.length || isProcessing} onClick={() => setShowPaymentMethods(true)}>Choose payment</Button>
         </footer>
       </section>
 
@@ -682,19 +701,55 @@ export function POS() {
         onClose={handleCloseReceipt}
         sale={lastSale}
         shop={shop}
-        customerPhone={customer?.phone || undefined}
+        customerPhone={lastSale?.customerPhone}
       />
 
       {/* Discount Modal */}
       <Modal
         isOpen={showDiscountModal}
-        onClose={() => {
-          setShowDiscountModal(false);
-          setDiscountValue('');
-          setDiscountReason('');
-        }}
+        onClose={closeDiscount}
         title="Apply Discount"
         size="sm"
+        footer={<>
+          {/* Action Buttons */}
+          <div className="flex gap-3">
+            <Button
+              variant="secondary"
+              className="flex-1"
+              onClick={closeDiscount}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              className="flex-1"
+              disabled={!discountValue || !discountReason || parseFloat(discountValue) <= 0}
+              onClick={() => {
+                const value = parseFloat(discountValue);
+                if (value > 0 && discountReason) {
+                  if (discountType === 'percent') {
+                    // Check if within allowed limit
+                    if (value > maxDiscountPercent) {
+                      showToast(`Maximum discount is ${maxDiscountPercent}%`, 'error');
+                      return;
+                    }
+                    setDiscountPercent(value, discountReason);
+                  } else {
+                    // Check if amount exceeds subtotal
+                    if (value > cartSubtotal) {
+                      showToast('Discount cannot exceed subtotal', 'error');
+                      return;
+                    }
+                    setDiscountAmount(value, discountReason);
+                  }
+                  closeDiscount();
+                }
+              }}
+            >
+              Apply Discount
+            </Button>
+          </div>
+        </>}
       >
         <div className="space-y-4">
           {/* Discount Type Toggle */}
@@ -723,12 +778,14 @@ export function POS() {
 
           {/* Discount Value Input */}
           <div>
-            <label className="block text-sm font-medium text-body mb-2">
+            <label htmlFor="pos-discount-value" className="block text-sm font-medium text-body mb-2">
               {discountType === 'percent' ? 'Discount Percentage' : 'Discount Amount'}
             </label>
             <div className="relative">
               <input
+                id="pos-discount-value"
                 type="number"
+                inputMode={discountType === 'percent' ? 'numeric' : 'decimal'}
                 min="0"
                 max={discountType === 'percent' ? maxDiscountPercent : cartSubtotal}
                 step={discountType === 'percent' ? '1' : '0.01'}
@@ -769,10 +826,11 @@ export function POS() {
 
           {/* Discount Reason */}
           <div>
-            <label className="block text-sm font-medium text-body mb-2">
+            <label htmlFor="pos-discount-reason" className="block text-sm font-medium text-body mb-2">
               Reason (required)
             </label>
             <select
+              id="pos-discount-reason"
               value={discountReason}
               onChange={(e) => setDiscountReason(e.target.value)}
               className="w-full px-4 py-3 bg-shade border border-line-strong rounded-sharp text-ink focus:outline-none focus:ring-2 focus:ring-ink"
@@ -814,50 +872,6 @@ export function POS() {
             </div>
           )}
 
-          {/* Action Buttons */}
-          <div className="flex gap-3 pt-2">
-            <Button
-              variant="secondary"
-              className="flex-1"
-              onClick={() => {
-                setShowDiscountModal(false);
-                setDiscountValue('');
-                setDiscountReason('');
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              className="flex-1"
-              disabled={!discountValue || !discountReason || parseFloat(discountValue) <= 0}
-              onClick={() => {
-                const value = parseFloat(discountValue);
-                if (value > 0 && discountReason) {
-                  if (discountType === 'percent') {
-                    // Check if within allowed limit
-                    if (value > maxDiscountPercent) {
-                      showToast(`Maximum discount is ${maxDiscountPercent}%`, 'error');
-                      return;
-                    }
-                    setDiscountPercent(value, discountReason);
-                  } else {
-                    // Check if amount exceeds subtotal
-                    if (value > cartSubtotal) {
-                      showToast('Discount cannot exceed subtotal', 'error');
-                      return;
-                    }
-                    setDiscountAmount(value, discountReason);
-                  }
-                  setShowDiscountModal(false);
-                  setDiscountValue('');
-                  setDiscountReason('');
-                }
-              }}
-            >
-              Apply Discount
-            </Button>
-          </div>
         </div>
       </Modal>
 
