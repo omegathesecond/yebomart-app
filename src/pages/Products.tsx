@@ -15,6 +15,13 @@ import { useAuthStore } from '@/stores/authStore';
 import { useInventoryStore } from '@/stores/inventoryStore';
 import { formatCurrency } from '@/types';
 
+function ProductCreateActions() {
+  return <div className="flex flex-wrap gap-2">
+    <Link to="/products/capture" className="btn btn-secondary">Photo + barcode</Link>
+    <Link to="/products/new" className="btn btn-primary"><PlusIcon className="h-5 w-5" />Add Product</Link>
+  </div>;
+}
+
 export function Products() {
   const { shop } = useAuthStore();
   const { products, loadAll, deleteProduct } = useInventoryStore();
@@ -60,17 +67,14 @@ export function Products() {
             {products.length} product{products.length !== 1 ? 's' : ''} in catalog
           </p>
         </div>
-        <div className="flex gap-2"><Link to="/products/capture" className="btn btn-secondary">Photo + barcode</Link><Link to="/products/new">
-          <Button variant="primary" leftIcon={<PlusIcon className="w-5 h-5" />}>
-            Add Product
-          </Button>
-        </Link></div>
+        <ProductCreateActions />
       </div>
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex-1">
           <Input
+            aria-label="Search products"
             placeholder="Search products..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -79,6 +83,7 @@ export function Products() {
         </div>
         <div className="flex gap-2">
           <select
+            aria-label="Product category filter"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             className="select min-w-40"
@@ -100,7 +105,7 @@ export function Products() {
       {filteredProducts.length > 0 ? (
         <div className="border border-line-strong bg-cream">
           {/* Column header — desktop only */}
-          <div className="hidden items-center gap-4 border-b border-line-strong px-4 pb-2.5 pt-3 md:flex">
+          <div className="hidden items-center gap-4 border-b border-line-strong px-4 pb-2.5 pt-3 xl:flex">
             <span className="eyebrow flex-1">Product</span>
             <span className="eyebrow w-[124px]">Barcode</span>
             <span className="eyebrow w-[92px]">Category</span>
@@ -108,7 +113,7 @@ export function Products() {
             <span className="eyebrow w-[76px] text-right">Price</span>
             <span className="eyebrow w-[64px] text-right">Margin</span>
             <span className="eyebrow w-[132px] text-right">In stock</span>
-            <span className="eyebrow w-[64px] text-right">Edit</span>
+            <span className="eyebrow w-[100px] text-right">Actions</span>
           </div>
 
           {filteredProducts.map((product) => {
@@ -127,7 +132,7 @@ export function Products() {
             return (
               <div
                 key={product.id}
-                className={`flex flex-col gap-2 border-b border-line px-4 py-3 last:border-b-0 md:flex-row md:items-center md:gap-4 md:py-3 ${
+                className={`flex flex-col gap-2 border-b border-line px-4 py-3 last:border-b-0 xl:flex-row xl:items-center xl:gap-4 xl:py-3 ${
                   isOutOfStock ? 'bg-wash' : ''
                 }`}
               >
@@ -139,29 +144,29 @@ export function Products() {
                   )}
                   <div className="min-w-0">
                     <p className="truncate text-[13.5px] font-medium">{product.name}</p>
-                    <p className="m mt-0.5 text-[10.5px] text-mute md:hidden">
+                    <p className="m mt-0.5 text-[10.5px] text-mute xl:hidden">
                       {formatCurrency(product.sellPrice)} · {product.quantity} {product.unit}
                     </p>
                   </div>
                 </div>
 
-                <span className="m hidden w-[124px] truncate text-[11.5px] text-mute md:block">
+                <span className="m hidden w-[124px] truncate text-[11.5px] text-mute xl:block">
                   {product.barcode || '—'}
                 </span>
-                <span className="m hidden w-[92px] truncate text-[10.5px] uppercase tracking-[0.08em] text-body md:block">
+                <span className="m hidden w-[92px] truncate text-[10.5px] uppercase tracking-[0.08em] text-body xl:block">
                   {product.category || '—'}
                 </span>
-                <span className="m hidden w-[76px] text-right text-[13px] text-body md:block">
+                <span className="m hidden w-[76px] text-right text-[13px] text-body xl:block">
                   {formatCurrency(product.costPrice)}
                 </span>
-                <span className="m hidden w-[76px] text-right text-[13px] font-semibold md:block">
+                <span className="m hidden w-[76px] text-right text-[13px] font-semibold xl:block">
                   {formatCurrency(product.sellPrice)}
                 </span>
-                <span className={`m hidden w-[64px] text-right text-[13px] md:block ${margin > 0 ? 'text-ok' : 'text-bad'}`}>
+                <span className={`m hidden w-[64px] text-right text-[13px] xl:block ${margin > 0 ? 'text-ok' : 'text-bad'}`}>
                   {margin.toFixed(1)}%
                 </span>
 
-                <span className="hidden w-[132px] items-center justify-end gap-2.5 md:flex">
+                <span className="hidden w-[132px] items-center justify-end gap-2.5 xl:flex">
                   <span className="h-1 w-[56px] bg-shade">
                     <span
                       className={`block h-1 ${isOutOfStock ? '' : isLowStock ? 'bg-warn' : 'bg-ink'}`}
@@ -177,18 +182,18 @@ export function Products() {
                   </span>
                 </span>
 
-                <div className="flex w-[64px] shrink-0 items-center justify-end gap-1">
+                <div className="flex w-[100px] shrink-0 items-center justify-end gap-1">
                   <Link
                     to={`/products/${product.id}`}
                     aria-label={`Edit ${product.name}`}
-                    className="grid h-8 w-8 place-items-center text-mute transition-colors hover:text-ink"
+                    className="grid h-12 w-12 shrink-0 place-items-center text-mute transition-colors hover:text-ink"
                   >
                     <PencilIcon className="h-4 w-4" />
                   </Link>
                   <button
                     onClick={() => setDeleteId(product.id)}
                     aria-label={`Delete ${product.name}`}
-                    className="grid h-8 w-8 place-items-center text-mist transition-colors hover:text-bad"
+                    className="grid h-12 w-12 shrink-0 place-items-center text-mist transition-colors hover:text-bad"
                   >
                     <TrashIcon className="h-4 w-4" />
                   </button>
@@ -216,12 +221,7 @@ export function Products() {
             }
           </p>
           {!searchQuery && !categoryFilter && (
-            <div className="flex gap-2"><Link to="/products/capture" className="btn btn-secondary">Photo + barcode</Link><Link to="/products/new">
-              <Button variant="primary">
-                <PlusIcon className="w-5 h-5" />
-                Add Product
-              </Button>
-            </Link></div>
+            <ProductCreateActions />
           )}
         </Card>
       )}

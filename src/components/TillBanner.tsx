@@ -27,7 +27,7 @@ export function TillBanner() {
     };
   }, [offline,attempt,lastSyncedAt]);
 
-  if(offline)return <div role="status" className="mb-3 px-4 py-2.5 border border-line text-sm text-mute">Cash drawer totals will refresh when the connection returns. Sales can still be saved on this device.</div>;
+  if(offline)return <div role="status" className="mb-3 px-4 py-2.5 border border-line text-sm text-mute">Till totals update when connected.</div>;
   if(error)return <div role="alert" className="mb-3 px-4 py-2.5 border border-brick/30 text-sm text-brick">Cash drawer status could not load. {error} <button className="underline" onClick={()=>setAttempt(n=>n+1)}>Retry drawer status</button></div>;
   if (!loaded) return null;
 

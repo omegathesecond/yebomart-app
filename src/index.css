@@ -158,6 +158,10 @@ h1, h2, h3, h4 {
 .pos-cart > :not(.pos-cart-content) { flex-shrink: 0; }
 .pos-cart-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .pos-cart-items { min-height: 96px; }
+.pos-cart-heading { padding: 16px; }
+.pos-checkout-footer { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.pos-footer-total { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pos-pay-action { width: 100%; }
 .pos-cart-page .pos-catalogue { display: none; }
 .pos-workspace.pos-cart-page { display: flex; }
 .pos-cart-page .pos-cart { display: flex; width: 100%; max-width: 960px; align-self: center; }
@@ -177,6 +181,32 @@ h1, h2, h3, h4 {
 .pos-cart button { min-height: 48px; }
 .pos-cart button:not(.btn):not(.pos-quantity button) { min-width: 48px; }
 .pos-search .input { font-size: 16px; }
+.pos-search .pos-search-cart { display: none; }
+.pos-product-photo { height: 80px; margin-bottom: 8px; }
+.pos-workspace .pos-product-card { min-height: 112px; }
+
+@media (max-height: 600px) {
+  .pos-product-photo { height: 32px; margin-bottom: 4px; }
+}
+
+/* A software keyboard can leave less space than the usual two-pane till needs. */
+@media (max-height: 450px) {
+  .app-shell-cart .app-workspace > header { display: none; }
+  .app-shell-cart .app-content-cart { padding: 8px; }
+  .pos-cart-heading { padding: 4px 8px; }
+  .pos-cart .pos-checkout-footer { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 8px; }
+  .pos-footer-total { flex-direction: column; align-items: flex-start; gap: 0; }
+  .pos-checkout-footer .pos-pay-action { width: auto; flex: 1; max-width: 320px; }
+  .pos-workspace:not(.pos-cart-page) { display: flex; }
+  .pos-workspace:not(.pos-cart-page) .pos-cart { display: none; }
+  .pos-workspace .pos-basket-toggle { display: none; }
+  .pos-search .pos-search-cart { display: inline-flex; }
+  .pos-search a[aria-label="Reader view"] { display: none; }
+  .pos-product-photo { display: none; }
+  .pos-workspace .pos-product-card { min-height: 80px; }
+  .app-shell-till .app-content-till { padding-bottom: 12px; }
+  .app-shell-till > nav[aria-label="Business navigation"] { display: none; }
+}
 
 @media (min-width: 600px) {
   .pos-cart-page .pos-cart-item { grid-template-columns: minmax(0, 1fr) auto minmax(80px, auto); }
@@ -192,8 +222,8 @@ h1, h2, h3, h4 {
   .pos-workspace .pos-basket-toggle, .pos-workspace .pos-back-to-products { display: none; }
 }
 @media (min-width: 768px) and (max-width: 1023px) {
-  .pos-search a { width: 48px; padding-inline: 0; justify-content: center; }
-  .pos-search a span { display: none; }
+  .pos-search a[aria-label="Reader view"] { width: 48px; padding-inline: 0; justify-content: center; }
+  .pos-search a[aria-label="Reader view"] span { display: none; }
 }
 @media (min-width: 1024px) {
   .pos-workspace { grid-template-columns: minmax(0, 1fr) 400px; }

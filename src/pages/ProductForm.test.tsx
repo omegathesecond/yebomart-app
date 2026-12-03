@@ -38,6 +38,7 @@ vi.mock('@/stores/inventoryStore', () => ({
 let mockParams: { id?: string } = {};
 vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
+  useLocation: () => ({ pathname: "/products/new", state: null }),
   useParams: () => mockParams,
   useSearchParams: () => [new URLSearchParams()],
 }));

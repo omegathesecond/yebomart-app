@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   CheckCircleIcon,
   PrinterIcon,
-  XMarkIcon,
   EnvelopeIcon,
   ChatBubbleLeftRightIcon,
 } from '@heroicons/react/24/outline';
@@ -45,6 +44,8 @@ export interface ReceiptSale {
    */
   customerName?: string;
   customerBalance?: number;
+  /** Retained before checkout clears the attached customer. */
+  customerPhone?: string;
 }
 
 interface ReceiptModalProps {
@@ -170,15 +171,10 @@ export function ReceiptModal({ isOpen, onClose, sale, shop, customerPhone }: Rec
   return (
     <>
       {/* Receipt Modal */}
-      <Modal isOpen={isOpen} onClose={onClose} title="Sale Complete!" size="md">
+      <Modal isOpen={isOpen} onClose={onClose} title="Sale Complete!" size="md"
+        footer={<div className="grid grid-cols-2 gap-3"><Button variant="secondary" size="lg" onClick={handlePrint}><PrinterIcon className="h-5 w-5" />Print</Button><Button size="lg" onClick={onClose}>New sale</Button></div>}
+      >
         <div className="space-y-6">
-          {/* Success Icon */}
-          <div className="flex justify-center">
-            <div className="w-16 h-16 rounded-full bg-ok/20 flex items-center justify-center">
-              <CheckCircleIcon className="w-10 h-10 text-ok" />
-            </div>
-          </div>
-
           {/* Receipt Preview */}
           {sale && (
             <div className="bg-cream text-black p-4 rounded-sharp font-mono text-sm print:shadow-none" id="receipt">
@@ -304,12 +300,9 @@ export function ReceiptModal({ isOpen, onClose, sale, shop, customerPhone }: Rec
             </div>
           )}
 
-          {/* Action Buttons */}
-          <div className={`grid grid-cols-2 ${thermalSupported ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-3`}>
-            <Button variant="secondary" size="lg" className="w-full" onClick={onClose}>
-              <XMarkIcon className="w-5 h-5" />
-              Close
-            </Button>
+          <details className="border-t border-line pt-3">
+            <summary className="cursor-pointer py-3 text-sm font-medium">Receipt options</summary>
+          <div className={`grid grid-cols-2 ${thermalSupported ? 'sm:grid-cols-3' : ''} gap-3`}>
             <Button
               variant="secondary"
               size="lg"
@@ -350,11 +343,8 @@ export function ReceiptModal({ isOpen, onClose, sale, shop, customerPhone }: Rec
                 Thermal
               </Button>
             )}
-            <Button variant="primary" size="lg" className="w-full" onClick={handlePrint}>
-              <PrinterIcon className="w-5 h-5" />
-              Print
-            </Button>
           </div>
+          </details>
         </div>
       </Modal>
 
@@ -367,27 +357,8 @@ export function ReceiptModal({ isOpen, onClose, sale, shop, customerPhone }: Rec
         }}
         title="Email Receipt"
         size="sm"
-      >
-        <div className="space-y-4">
-          <p className="text-mute text-sm">
-            Send a copy of the receipt to the customer's email address.
-          </p>
-
-          <div>
-            <label className="block text-sm font-medium text-body mb-2">
-              Customer Email
-            </label>
-            <input
-              type="email"
-              value={customerEmail}
-              onChange={(e) => setCustomerEmail(e.target.value)}
-              placeholder="customer@example.com"
-              autoFocus
-              className="w-full px-4 py-3 bg-shade border border-line-strong rounded-sharp text-ink placeholder-mist focus:outline-none focus:ring-2 focus:ring-ink"
-            />
-          </div>
-
-          <div className="flex gap-3 pt-2">
+        footer={<>
+          <div className="flex gap-3">
             <Button
               variant="secondary"
               className="flex-1"
@@ -409,6 +380,27 @@ export function ReceiptModal({ isOpen, onClose, sale, shop, customerPhone }: Rec
               Send Receipt
             </Button>
           </div>
+        </>}
+      >
+        <div className="space-y-4">
+          <p className="text-mute text-sm">
+            Send a copy of the receipt to the customer's email address.
+          </p>
+
+          <div>
+            <label htmlFor="receipt-email" className="block text-sm font-medium text-body mb-2">
+              Customer Email
+            </label>
+            <input
+              id="receipt-email"
+              type="email"
+              value={customerEmail}
+              onChange={(e) => setCustomerEmail(e.target.value)}
+              placeholder="customer@example.com"
+              className="w-full px-4 py-3 bg-shade border border-line-strong rounded-sharp text-ink placeholder-mist focus:outline-none focus:ring-2 focus:ring-ink"
+            />
+          </div>
+
         </div>
       </Modal>
 
@@ -421,27 +413,8 @@ export function ReceiptModal({ isOpen, onClose, sale, shop, customerPhone }: Rec
         }}
         title="Text Receipt"
         size="sm"
-      >
-        <div className="space-y-4">
-          <p className="text-mute text-sm">
-            Send a short receipt to the customer by SMS.
-          </p>
-
-          <div>
-            <label className="block text-sm font-medium text-body mb-2">
-              Customer Phone
-            </label>
-            <input
-              type="tel"
-              value={smsPhone}
-              onChange={(e) => setSmsPhone(e.target.value)}
-              placeholder="+268 7842 2613"
-              autoFocus
-              className="w-full px-4 py-3 bg-shade border border-line-strong rounded-sharp text-ink placeholder-mist focus:outline-none focus:ring-2 focus:ring-ink"
-            />
-          </div>
-
-          <div className="flex gap-3 pt-2">
+        footer={<>
+          <div className="flex gap-3">
             <Button
               variant="secondary"
               className="flex-1"
@@ -463,6 +436,27 @@ export function ReceiptModal({ isOpen, onClose, sale, shop, customerPhone }: Rec
               Send Receipt
             </Button>
           </div>
+        </>}
+      >
+        <div className="space-y-4">
+          <p className="text-mute text-sm">
+            Send a short receipt to the customer by SMS.
+          </p>
+
+          <div>
+            <label htmlFor="receipt-phone" className="block text-sm font-medium text-body mb-2">
+              Customer Phone
+            </label>
+            <input
+              id="receipt-phone"
+              type="tel"
+              value={smsPhone}
+              onChange={(e) => setSmsPhone(e.target.value)}
+              placeholder="+268 7842 2613"
+              className="w-full px-4 py-3 bg-shade border border-line-strong rounded-sharp text-ink placeholder-mist focus:outline-none focus:ring-2 focus:ring-ink"
+            />
+          </div>
+
         </div>
       </Modal>
 
