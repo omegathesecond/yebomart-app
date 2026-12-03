@@ -1,11 +1,13 @@
-import {ScanCelebration,useScanCelebration} from '@/components/scanner/ScanCelebration';
+import {ScanFeedback,useScanFeedback} from '@/components/scanner/ScanFeedback';
+import { CartLink } from '@/components/pos/CartLink';
 import {ProductPhoto} from '@/components/ProductPhoto';
 import { UnknownBarcode } from '@/components/scanner/UnknownBarcode';
 import { ScannerInput } from '@/components/scanner/ScannerInput';
 import { getErrorMessage } from '@/utils/errorMessages';
 import { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ArrowLeftIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   MinusIcon,
@@ -45,7 +47,19 @@ const DISCOUNT_REASONS = [
 ];
 
 export function POS() {
-  const {scan,celebrate}=useScanCelebration();
+  const {scan,confirmAdded}=useScanFeedback();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const cartPage = location.pathname === '/pos/cart';
+  const cartHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (cartPage) cartHeading.current?.focus({ preventScroll: true });
+  }, [cartPage]);
+  const backToSelling = () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (location.state?.cartReturnTo === '/pos' || location.state?.cartReturnTo === '/pos/mobile') navigate(-1);
+    else navigate('/pos', { replace: true });
+  };
   const { user, shop } = useAuthStore();
   const { products, loadAll, getProductByBarcode } = useInventoryStore();
   const {
@@ -66,7 +80,7 @@ export function POS() {
   const [unknownBarcode, setUnknownBarcode] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showScanner, setShowScanner] = useState(false);
-  const [showCart, setShowCart] = useState(false);
+  const [showPaymentMethods, setShowPaymentMethods] = useState(false);
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [showReceipt, setShowReceipt] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -118,9 +132,8 @@ export function POS() {
         showToast(`${product.name} has no more available stock`, 'error');
         return;
       }
-      addItem(product);celebrate(product,useCartStore.getState().items.filter(i=>i.productId===product.id).reduce((n,i)=>n+i.quantity,0));
+      addItem(product);confirmAdded(product,useCartStore.getState().items.filter(i=>i.productId===product.id).reduce((n,i)=>n+i.quantity,0));
       setSearchQuery('');
-      showToast(`Added: ${product.name}`, 'success');
       setShowScanner(false);
     } else {
       setUnknownBarcode(barcode); setShowScanner(false);
@@ -172,6 +185,8 @@ export function POS() {
       showToast('Cart is empty', 'error');
       return;
     }
+
+    setShowPaymentMethods(false);
 
     // For cash, show the cash modal first
     if (method === 'cash') {
@@ -238,7 +253,7 @@ export function POS() {
   };
 
   return (
-    <div className={`pos-workspace ${showCart ? 'pos-show-cart' : ''}`}>
+    <div className={`pos-workspace ${cartPage ? 'pos-cart-page' : ''}`}>
       {/* Products Section */}
       <section className="pos-catalogue" aria-label="Products for sale">
         {/* Cash-drawer status — open till / cash up */}
@@ -277,7 +292,11 @@ export function POS() {
         </div>
 
         {unknownBarcode && <UnknownBarcode code={unknownBarcode} onDismiss={() => setUnknownBarcode('')} />}
-      <ScanCelebration scan={scan}/><ScannerInput onScan={handleBarcodeScan} enabled={!unknownBarcode && !isProcessing && !showScanner && !showCashModal && !showDiscountModal && !showReceipt && !showCustomerPicker} />
+        <ScanFeedback scan={scan}/>
+        <details className="mb-2 shrink-0 border-b border-line">
+          <summary className="cursor-pointer py-3 text-sm text-mute">Scanner options</summary>
+          <ScannerInput onScan={handleBarcodeScan} enabled={!cartPage && !unknownBarcode && !showPaymentMethods && !isProcessing && !showScanner && !showCashModal && !showDiscountModal && !showReceipt && !showCustomerPicker} />
+        </details>
 
         {/* Product Grid */}
         <div className="pos-product-list flex-1 overflow-y-auto space-y-6 pr-1">
@@ -374,8 +393,9 @@ export function POS() {
         {/* Cart Header */}
         <div className="p-4 border-b border-line space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-ink">Cart</h2>
-            <button className="pos-back-to-products btn btn-secondary" onClick={() => setShowCart(false)}>Products</button>
+            {cartPage && <button type="button" className="btn btn-secondary" onClick={backToSelling}><ArrowLeftIcon className="h-5 w-5" />Back</button>}
+            <h2 ref={cartHeading} tabIndex={-1} className="text-lg font-semibold text-ink">Cart</h2>
+            {!cartPage && <CartLink className="text-sm underline min-h-12 flex items-center">Open cart</CartLink>}
             {items.length > 0 && (
               <button
                 onClick={clear}
@@ -386,6 +406,9 @@ export function POS() {
             )}
           </div>
 
+        </div>
+        <div className="pos-cart-content">
+        <div className="p-4 border-b border-line">
           {/* Customer attach */}
           {customer ? (
             <div className="flex items-center gap-2 bg-shade/50 rounded-sharp px-3 py-2">
@@ -422,7 +445,7 @@ export function POS() {
             <span className="eyebrow">Amount</span>
           </div>
         )}
-        <div className="pos-cart-items overflow-y-auto px-4">
+        <div className="pos-cart-items px-4">
           {items.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center py-8 text-center">
               <BanknotesIcon className="mb-3 h-7 w-7 text-mist" />
@@ -557,16 +580,25 @@ export function POS() {
               </div>
             )}
 
-            {/* Amount due — the one ink band on the till. */}
-            <div className="pos-total-band -mx-4">
-              <span className="m text-[11px] uppercase tracking-[0.14em] text-mist">
-                Amount due
-              </span>
-              <span className="m text-[28px] font-semibold tracking-[-0.02em]">
-                {formatCurrency(cartTotal)}
-              </span>
-            </div>
-            
+
+          </div>
+        )}
+        </div>
+        <footer className="pos-checkout-footer p-4 border-t border-line space-y-3">
+          <div className="flex items-center justify-between gap-3"><span className="text-sm text-mute">Amount due</span><strong className="m text-2xl">{formatCurrency(cartTotal)}</strong></div>
+          <Button className="w-full" size="lg" disabled={!items.length || isProcessing} onClick={() => setShowPaymentMethods(true)}>Choose payment</Button>
+        </footer>
+      </section>
+
+      <CartLink
+        className="pos-basket-toggle btn btn-primary"
+      >
+        <span>Open cart · {items.reduce((count, item) => count + item.quantity, 0)} items</span>
+        <span className="m">{formatCurrency(cartTotal)}</span>
+      </CartLink>
+
+      <Modal isOpen={showPaymentMethods} onClose={() => setShowPaymentMethods(false)} title="Payment method" size="sm">
+        <div className="text-sm text-mute">Amount due <strong className="m float-right text-ink">{formatCurrency(cartTotal)}</strong></div>
             {/* Payment Method Buttons */}
             <div className="grid grid-cols-2 gap-2 pt-2">
               <Button
@@ -624,19 +656,7 @@ export function POS() {
                 <span className="text-xs text-brick/80">({customer.name.split(' ')[0]})</span>
               )}
             </button>
-          </div>
-        )}
-      </section>
-
-      <button
-        className="pos-basket-toggle btn btn-primary"
-        onClick={() => setShowCart(value => !value)}
-        aria-expanded={showCart}
-        aria-controls="pos-basket"
-      >
-        <span>{showCart ? 'Back to products' : `Basket · ${items.reduce((count, item) => count + item.quantity, 0)} items`}</span>
-        <span className="m">{formatCurrency(cartTotal)}</span>
-      </button>
+      </Modal>
 
       {/* Barcode Scanner Modal */}
       {showScanner && (
@@ -841,110 +861,15 @@ export function POS() {
         </div>
       </Modal>
 
-      {/* Cash Payment Modal */}
-      <Modal
-        isOpen={showCashModal}
-        onClose={() => setShowCashModal(false)}
-        title="Cash Payment"
-        size="sm"
+      <Modal isOpen={showCashModal} onClose={() => setShowCashModal(false)} title="Cash Payment" size="sm"
+        footer={<div className="flex gap-3"><Button variant="secondary" className="flex-1" onClick={() => setShowCashModal(false)}>Back</Button><Button className="flex-1" onClick={processCashPayment} disabled={!cashReceived || !Number.isFinite(Number(cashReceived)) || Number(cashReceived) < cartTotal} isLoading={isProcessing}>Complete Sale</Button></div>}
       >
-        <div className="space-y-6">
-          {/* Total Due */}
-          <div className="bg-shade/50 rounded-sharp p-4 text-center">
-            <p className="text-sm text-mute mb-1">Total Due</p>
-            <p className="m text-3xl font-bold text-ink">{formatCurrency(cartTotal)}</p>
-          </div>
-
-          {/* Cash Received Input */}
-          <div>
-            <label htmlFor="pos-cash-received" className="block text-sm font-medium text-body mb-2">
-              Cash Received
-            </label>
-            <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-mute font-medium">E</span>
-              <input
-                id="pos-cash-received"
-                type="number"
-                inputMode="decimal"
-                min={cartTotal}
-                step="0.01"
-                value={cashReceived}
-                onChange={(e) => handleCashReceivedChange(e.target.value)}
-                placeholder="0.00"
-                autoFocus
-                className="w-full pl-8 pr-4 py-4 text-2xl font-bold bg-shade border border-line-strong rounded-sharp text-ink placeholder-mist focus:outline-none focus:ring-2 focus:ring-ink text-center"
-              />
-            </div>
-          </div>
-
-          {/* Quick Amount Buttons */}
-          <div className="grid grid-cols-4 gap-2">
-            {[50, 100, 200, 500].map(amount => (
-              <button
-                key={amount}
-                onClick={() => handleCashReceivedChange(amount.toString())}
-                className={`py-2 px-3 rounded-sharp text-sm font-medium border transition-colors ${
-                  parseFloat(cashReceived) === amount
-                    ? 'bg-wash border-ink text-brick'
-                    : 'border-line-strong text-body hover:border-line-strong'
-                }`}
-              >
-                E{amount}
-              </button>
-            ))}
-          </div>
-
-          {/* Exact Amount Button */}
-          <button
-            onClick={() => handleCashReceivedChange(cartTotal.toFixed(2))}
-            className={`w-full py-2 rounded-sharp text-sm font-medium border transition-colors ${
-              parseFloat(cashReceived) === cartTotal
-                ? 'bg-ok/20 border-ok text-ok'
-                : 'border-line-strong text-body hover:border-line-strong'
-            }`}
-          >
-            Exact Amount ({formatCurrency(cartTotal)})
-          </button>
-
-          {/* Change Display */}
-          {parseFloat(cashReceived) >= cartTotal && (
-            <div className="bg-ok/20 border border-ok/30 rounded-sharp p-4 text-center">
-              <p className="text-sm text-ok mb-1">Change Due</p>
-              <p className="m text-3xl font-bold text-ok">{formatCurrency(changeAmount)}</p>
-            </div>
-          )}
-
-          {/* Insufficient Warning */}
-          {cashReceived && parseFloat(cashReceived) < cartTotal && (
-            <div className="bg-bad/20 border border-bad/30 rounded-sharp p-3 text-center">
-              <p className="text-bad text-sm">
-                Insufficient amount. Need {formatCurrency(cartTotal - (parseFloat(cashReceived) || 0))} more.
-              </p>
-            </div>
-          )}
-
-          {/* Action Buttons */}
-          <div className="flex gap-3">
-            <Button
-              variant="secondary"
-              size="lg"
-              className="flex-1"
-              onClick={() => setShowCashModal(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="success"
-              size="lg"
-              className="flex-1"
-              onClick={processCashPayment}
-              disabled={!cashReceived || parseFloat(cashReceived) < cartTotal}
-              isLoading={isProcessing}
-            >
-              <PaymentMethodIcon method="cash" />
-              Complete Sale
-            </Button>
-          </div>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between"><span className="text-sm text-mute">Amount due</span><strong className="m text-2xl">{formatCurrency(cartTotal)}</strong></div>
+          <Input label="Cash received" type="number" inputMode="decimal" min={cartTotal} step="0.01" value={cashReceived} onChange={e => handleCashReceivedChange(e.target.value)} placeholder="0.00" />
+          <button type="button" className="btn btn-secondary w-full" onClick={() => handleCashReceivedChange(cartTotal.toFixed(2))}>Exact amount · {formatCurrency(cartTotal)}</button>
+          <div className="grid grid-cols-4 gap-2">{[50,100,200,500].map(amount => <button key={amount} type="button" className="min-h-12 border border-line text-sm" onClick={() => handleCashReceivedChange(String(amount))}>{formatCurrency(amount)}</button>)}</div>
+          <p className="min-h-6 text-sm" role="status">{cashReceived && (Number(cashReceived) >= cartTotal ? `Change due: ${formatCurrency(changeAmount)}` : `Still needed: ${formatCurrency(cartTotal - Number(cashReceived))}`)}</p>
         </div>
       </Modal>
 

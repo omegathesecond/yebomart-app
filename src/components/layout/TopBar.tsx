@@ -20,6 +20,7 @@ import { YeboLogo } from '@/components/ui/YeboLogo';
 const pageNames: Record<string, string> = {
   '/': 'Home',
   '/pos': 'Sell',
+  '/pos/cart': 'Cart',
   '/products': 'Products',
   '/products/new': 'Add Product',
   '/stock': 'Stock',

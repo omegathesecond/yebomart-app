@@ -75,7 +75,7 @@
 }
 
 html {
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
 }
 
 body {
@@ -145,7 +145,7 @@ h1, h2, h3, h4 {
 .app-nav-item { flex-direction: column; text-align: center; min-height: 64px; }
 .app-nav-item span { font-size: 12px; line-height: 1.2; }
 .app-content { padding: 16px 16px calc(88px + env(safe-area-inset-bottom, 0px)); }
-.app-shell-till { height: 100dvh; overflow: hidden; }
+.app-shell-till { height: var(--app-height, 100dvh); min-height: 0; overflow: hidden; }
 .app-shell-till .app-workspace { height: 100%; display: flex; flex-direction: column; min-width: 0; }
 .app-shell-till .app-workspace > :not(main) { flex-shrink: 0; }
 .app-content-till { display: flex; flex: 1; min-height: 0; padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
@@ -154,11 +154,19 @@ h1, h2, h3, h4 {
 .pos-catalogue > :not(.pos-product-list) { flex-shrink: 0; }
 .pos-product-list, .pos-cart-items { overscroll-behavior: contain; }
 .pos-product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr)); gap: 8px; }
-.pos-cart { display: none; flex: 1; min-width: 0; min-height: 0; flex-direction: column; overflow-y: auto; }
-.pos-cart > :not(.pos-cart-items) { flex-shrink: 0; }
-.pos-cart-items { flex: 1 0 96px; min-height: 96px; }
-.pos-show-cart .pos-catalogue { display: none; }
-.pos-show-cart .pos-cart { display: flex; }
+.pos-cart { display: none; flex: 1; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; }
+.pos-cart > :not(.pos-cart-content) { flex-shrink: 0; }
+.pos-cart-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.pos-cart-items { min-height: 96px; }
+.pos-cart-page .pos-catalogue { display: none; }
+.pos-workspace.pos-cart-page { display: flex; }
+.pos-cart-page .pos-cart { display: flex; width: 100%; max-width: 960px; align-self: center; }
+.pos-workspace.pos-cart-page .pos-basket-toggle { display: none; }
+.app-content.app-content-cart { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+.reader-workspace { display: flex; flex-direction: column; height: var(--app-height, 100dvh); overflow: hidden; }
+.modal-backdrop.app-dialog { top: var(--app-top, 0px); height: var(--app-height, 100dvh); bottom: auto; }
+.app-dialog-card { max-height: calc(var(--app-height, 100dvh) - 24px); }
+.reader-workspace .input { font-size: 16px; }
 .pos-workspace .pos-basket-toggle { display: flex; justify-content: space-between; width: 100%; flex-shrink: 0; min-height: 52px; }
 .pos-cart .pos-cart-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
 .pos-item-name { grid-column: 1 / -1; }
@@ -170,12 +178,16 @@ h1, h2, h3, h4 {
 .pos-cart button:not(.btn):not(.pos-quantity button) { min-width: 48px; }
 .pos-search .input { font-size: 16px; }
 
+@media (min-width: 600px) {
+  .pos-cart-page .pos-cart-item { grid-template-columns: minmax(0, 1fr) auto minmax(80px, auto); }
+  .pos-cart-page .pos-item-name { grid-column: auto; }
+}
+
 @media (min-width: 768px) {
   .app-workspace { margin-left: 96px; }
   .app-content { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
   .app-content-till { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
   .pos-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 352px; gap: 16px; }
-  .pos-show-cart .pos-catalogue { display: flex; }
   .pos-cart { display: flex; }
   .pos-workspace .pos-basket-toggle, .pos-workspace .pos-back-to-products { display: none; }
 }
@@ -724,10 +736,3 @@ input[type="number"] {
     box-shadow: none;
   }
 }
-
-@keyframes scan-arrive {0%{opacity:0;transform:translate(-50%,20px) scale(.92)}55%{opacity:1;transform:translate(-50%,-4px) scale(1.02)}100%{opacity:1;transform:translate(-50%,0) scale(1)}}
-@keyframes product-pop {0%{transform:translateY(15px) rotate(-8deg) scale(.6)}60%{transform:translateY(-5px) rotate(3deg) scale(1.08)}100%{transform:translateY(0) rotate(0) scale(1)}}
-.scan-celebration {animation:scan-arrive .38s ease-out both;transform:translateX(-50%)}
-.scan-product {animation:product-pop .5s cubic-bezier(.2,.8,.2,1) both}
-.scan-glow {background:radial-gradient(circle at 15% 50%,#ffedd5 0,transparent 65%)}
-@media(prefers-reduced-motion:reduce){.scan-celebration,.scan-product {animation:none}}

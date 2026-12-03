@@ -31,6 +31,8 @@ export function ProductForm() {
   const [entryBusy, setEntryBusy] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
+  const successHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (showSuccess) successHeading.current?.focus(); }, [showSuccess]);
   const [supplierLinkFailed, setSupplierLinkFailed] = useState(false);
   
   const [formData, setFormData] = useState({
@@ -331,10 +333,7 @@ export function ProductForm() {
 
       setSupplierLinkFailed(supplierFailed);
       setShowSuccess(true);
-      // Give the warning a little longer on screen so the user can read it.
-      setTimeout(() => {
-        navigate('/products');
-      }, supplierFailed ? 2500 : 1500);
+
     } catch (error) {
       // The product save itself failed (duplicate barcode, validation, auth,
       // 5xx, …). Surface it loudly — do NOT navigate away or show success.
@@ -349,6 +348,13 @@ export function ProductForm() {
       setIsSaving(false);
     }
   };
+
+  if (showSuccess) return <section className="max-w-2xl mx-auto space-y-4 py-4">
+    <h1 ref={successHeading} tabIndex={-1} className="text-2xl font-semibold">Product {isEdit ? 'updated' : 'added'}</h1>
+    <p>{formData.name} is saved on this device. Sync status is shown above.</p>
+    {supplierLinkFailed && <p role="alert" className="border border-warn p-3">The product saved, but suppliers could not be linked. Open it again to retry the supplier links.</p>}
+    <Button onClick={() => navigate('/products')}>Back to products</Button>
+  </section>;
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -829,23 +835,7 @@ export function ProductForm() {
         />
       )}
 
-      {/* Success / partial-success Toast */}
-      {showSuccess && (
-        <div className={supplierLinkFailed ? 'toast-warning' : 'toast-success'}>
-          <div className="flex items-center gap-3">
-            {supplierLinkFailed ? (
-              <ExclamationTriangleIcon className="w-6 h-6" />
-            ) : (
-              <CheckIcon className="w-6 h-6" />
-            )}
-            <span className="font-medium">
-              {supplierLinkFailed
-                ? `Product ${isEdit ? 'updated' : 'saved'}, but suppliers couldn't be linked`
-                : `Product ${isEdit ? 'updated' : 'added'} on this device. Sync status is shown above.`}
-            </span>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 }

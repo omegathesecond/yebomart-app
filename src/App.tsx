@@ -8,6 +8,7 @@ import { useSyncStore } from "@/stores/syncStore";
 import { useBillingStore } from "@/stores/billingStore";
 import { Layout } from "@/components/layout/Layout";
 import { InitialSync } from "@/components/InitialSync";
+import { useAppViewport } from '@/hooks/useAppViewport';
 import "./index.css";
 import { useLocation } from "react-router-dom";
 import { useWorkspace, ErrorMessage, Loading } from "@/restaurant/shared";
@@ -293,6 +294,7 @@ function AppRoutes() {
               </Suspense>
             }
           />
+          <Route path="pos/cart" element={<Suspense fallback={<PageLoader />}><POS /></Suspense>} />
           <Route
             path="cash-up"
             element={
@@ -482,6 +484,7 @@ function AppRoutes() {
 }
 
 export default function App() {
+  useAppViewport();
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
