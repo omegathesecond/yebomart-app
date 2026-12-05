@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowDownTrayIcon,
@@ -53,6 +53,9 @@ export function Stock() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [productHistory, setProductHistory] = useState<StockLog[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const historyRequest = useRef(0);
+  useEffect(() => () => { historyRequest.current++; }, []);
   
   // Receive stock modal
   const [showReceive, setShowReceive] = useState(false);
@@ -145,24 +148,35 @@ export function Stock() {
     });
   };
 
-  // Load product history when selected
+  // Only the most recent selection or retry may update the history modal.
   const handleProductClick = async (product: Product) => {
+    const request = ++historyRequest.current;
     setSelectedProduct(product);
+    setProductHistory([]);
+    setHistoryError(null);
     setLoadingHistory(true);
-    
+
     try {
-      const { data } = await api.getStockLogs(product.id);
-      setProductHistory(data || []);
-    } catch {
-      setProductHistory(stockLogs.filter(log => log.productId === product.id));
+      const { data, error } = await api.getStockLogs(product.id);
+      if (request !== historyRequest.current) return;
+      if (error || !data) {
+        setHistoryError(error || 'The server returned no stock history.');
+      } else {
+        setProductHistory(data);
+      }
+    } catch (error) {
+      if (request !== historyRequest.current) return;
+      setHistoryError(error instanceof Error ? error.message : 'Unable to load stock history.');
     }
-    
-    setLoadingHistory(false);
+    if (request === historyRequest.current) setLoadingHistory(false);
   };
 
   const closeHistory = () => {
+    historyRequest.current++;
     setSelectedProduct(null);
     setProductHistory([]);
+    setHistoryError(null);
+    setLoadingHistory(false);
   };
 
   // Receive stock validation
@@ -1012,6 +1026,13 @@ export function Stock() {
               {loadingHistory ? (
                 <div className="flex items-center justify-center py-8">
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-ink"></div>
+                </div>
+              ) : historyError ? (
+                <div role="alert" className="text-center py-8 text-bad">
+                  <p>Could not load stock history: {historyError}</p>
+                  <Button variant="secondary" className="mt-3" onClick={() => handleProductClick(selectedProduct)}>
+                    Retry
+                  </Button>
                 </div>
               ) : productHistory.length > 0 ? (
                 <div className="space-y-2 max-h-64 overflow-y-auto">
