@@ -67,7 +67,7 @@ export function Sales() {
 
     setIsSendingEmail(true);
     try {
-      await api.sendReceiptEmail({
+      const response = await api.sendReceiptEmail({
         saleId: selectedSale.id,
         email: customerEmail,
         shopName,
@@ -78,6 +78,9 @@ export function Sales() {
         total: selectedSale.totalAmount,
         date: new Date(selectedSale.createdAt).toISOString(),
       });
+      if (response.error || response.data?.success !== true) {
+        throw new Error(response.error || 'Receipt delivery was not confirmed. Please try again.');
+      }
       showToast('Receipt emailed successfully', 'success');
       setShowEmailModal(false);
       setCustomerEmail('');

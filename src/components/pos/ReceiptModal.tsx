@@ -147,7 +147,7 @@ export function ReceiptModal({ isOpen, onClose, sale, shop, customerPhone }: Rec
 
     setIsSendingEmail(true);
     try {
-      await api.sendReceiptEmail({
+      const response = await api.sendReceiptEmail({
         saleId: sale.id,
         email: customerEmail,
         shopName: shop?.name || 'YeboMart',
@@ -158,14 +158,18 @@ export function ReceiptModal({ isOpen, onClose, sale, shop, customerPhone }: Rec
         total: sale.total,
         date: sale.date.toISOString(),
       });
+      if (response.error || response.data?.success !== true) {
+        throw new Error(response.error || 'Receipt delivery was not confirmed. Please try again.');
+      }
       setEmailSentFor(sale.id);
       setShowEmailModal(false);
       setCustomerEmail('');
       showToast('Receipt emailed successfully', 'success');
-    } catch {
-      showToast('Failed to send email. Please try again.', 'error');
+    } catch (error: unknown) {
+      showToast(error instanceof Error ? error.message : 'Failed to send email. Please try again.', 'error');
+    } finally {
+      setIsSendingEmail(false);
     }
-    setIsSendingEmail(false);
   };
 
   return (
