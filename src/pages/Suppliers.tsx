@@ -1,5 +1,5 @@
 import type { Supplier } from '@/api/models';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   PlusIcon,
   MagnifyingGlassIcon,
@@ -41,6 +41,9 @@ export function Suppliers() {
   const [saving, setSaving] = useState(false);
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
   const [productSearch, setProductSearch] = useState('');
+  const [productLoadState, setProductLoadState] = useState<'loading' | 'error' | 'ready'>('loading');
+  const [productError, setProductError] = useState<string | null>(null);
+  const productRequest = useRef(0);
   const [supplierLedger, setSupplierLedger] = useState<SupplierLedgerEntry[]>([]);
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
@@ -137,20 +140,36 @@ export function Suppliers() {
     setShowModal(true);
   };
 
-  const handleOpenProductsModal = async (supplier: Supplier) => {
-    setSelectedSupplier(supplier);
-    // Fetch full supplier details with products
+  const loadSupplierProducts = async (supplier: Supplier) => {
+    const request = ++productRequest.current;
+    setProductLoadState('loading');
+    setProductError(null);
     try {
       const response = await api.getSupplier(supplier.id);
-      if (response.data?.products) {
-        setSelectedProductIds(new Set(response.data.products.map((p) => p.productId)));
-      } else {
-        setSelectedProductIds(new Set());
+      if (request !== productRequest.current) return;
+      if (response.error || !Array.isArray(response.data?.products)) {
+        throw new Error(response.error || 'Supplier products were missing from the response.');
       }
-    } catch {
-      setSelectedProductIds(new Set());
+      setSelectedProductIds(new Set(response.data.products.map((p) => p.productId)));
+      setProductLoadState('ready');
+    } catch (error) {
+      if (request !== productRequest.current) return;
+      setProductError(error instanceof Error ? error.message : 'Failed to load supplier products.');
+      setProductLoadState('error');
     }
+  };
+
+  const closeProductsModal = () => {
+    productRequest.current++;
+    setShowProductsModal(false);
+  };
+
+  const handleOpenProductsModal = (supplier: Supplier) => {
+    setSelectedSupplier(supplier);
+    setSelectedProductIds(new Set());
+    setProductSearch('');
     setShowProductsModal(true);
+    void loadSupplierProducts(supplier);
   };
 
   const handleSave = async () => {
@@ -176,14 +195,18 @@ export function Suppliers() {
   };
 
   const handleSaveProducts = async () => {
-    if (!selectedSupplier) return;
+    if (!selectedSupplier || productLoadState !== 'ready' || saving) return;
     setSaving(true);
+    setProductError(null);
+    const request = productRequest.current;
     try {
-      await api.setSupplierProducts(selectedSupplier.id, Array.from(selectedProductIds));
+      const response = await api.setSupplierProducts(selectedSupplier.id, Array.from(selectedProductIds));
+      if (response.error) throw new Error(response.error);
       await fetchSuppliers();
-      setShowProductsModal(false);
+      if (request === productRequest.current) closeProductsModal();
     } catch (error) {
-      console.error('Failed to save products:', error);
+      if (request !== productRequest.current) return;
+      setProductError(error instanceof Error ? error.message : 'Failed to save supplier products.');
     } finally {
       setSaving(false);
     }
@@ -552,7 +575,7 @@ export function Suppliers() {
       {/* Products Modal */}
       <Modal
         isOpen={showProductsModal}
-        onClose={() => setShowProductsModal(false)}
+        onClose={closeProductsModal}
         title={`Products from ${selectedSupplier?.name || 'Supplier'}`}
       >
         <div className="space-y-4">
@@ -560,6 +583,12 @@ export function Suppliers() {
             Select products that this supplier provides
           </p>
           
+          {productLoadState === 'loading' && <p role="status">Loading supplier products...</p>}
+          {productError && <p role="alert" className="text-bad">{productError}</p>}
+          {productLoadState === 'error' && selectedSupplier && (
+            <Button variant="secondary" onClick={() => void loadSupplierProducts(selectedSupplier)}>Retry</Button>
+          )}
+          {productLoadState === 'ready' && <>
           {/* Product Search */}
           <Input
             placeholder="Search products..."
@@ -606,15 +635,16 @@ export function Suppliers() {
             )}
           </div>
 
+          </>}
           <div className="flex gap-3 pt-2">
-            <Button variant="secondary" className="flex-1" onClick={() => setShowProductsModal(false)}>
+            <Button variant="secondary" className="flex-1" onClick={closeProductsModal}>
               Cancel
             </Button>
             <Button
               variant="primary"
               className="flex-1"
               onClick={handleSaveProducts}
-              disabled={saving}
+              disabled={saving || productLoadState !== 'ready'}
             >
               {saving ? 'Saving...' : 'Save Products'}
             </Button>
