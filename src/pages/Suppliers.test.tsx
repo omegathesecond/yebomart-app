@@ -36,6 +36,14 @@ describe('supplier product assignments', () => {
     await waitFor(() => expect(setProducts).toHaveBeenCalledWith('s1', ['p1']));
   });
 
+  it('does not replace assignments when the response omits the products list', async () => {
+    getSupplier.mockResolvedValueOnce({ data: {} } as Awaited<ReturnType<typeof api.getSupplier>>);
+    await open();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Supplier products were missing from the response.');
+    expect(screen.getByRole('button', { name: 'Save Products' })).toBeDisabled();
+    expect(setProducts).not.toHaveBeenCalled();
+  });
+
   it('ignores a late response from a previously opened supplier', async () => {
     let resolveFirst!: (value: Awaited<ReturnType<typeof api.getSupplier>>) => void;
     getSupplier.mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; })).mockResolvedValueOnce(loaded(['p2']));
