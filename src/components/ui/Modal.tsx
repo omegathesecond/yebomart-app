@@ -11,6 +11,7 @@ interface ModalProps {
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
   showClose?: boolean;
   footer?: ReactNode;
+  placement?: 'center' | 'right';
 }
 
 let scrollLocks = 0;
@@ -31,7 +32,8 @@ export function Modal({
   children, 
   size = 'md',
   showClose = true,
-  footer
+  footer,
+  placement = 'center'
 }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -77,7 +79,7 @@ export function Modal({
   if (!isOpen) return null;
 
   return (
-    <div className="modal-backdrop app-dialog flex items-center justify-center p-3">
+    <div className={clsx("modal-backdrop app-dialog flex",placement==='right'?'items-stretch justify-end':'items-center justify-center p-3')}>
       {/* Backdrop click */}
       <div 
         className="absolute inset-0" 
@@ -93,7 +95,8 @@ export function Modal({
         aria-labelledby={title ? titleId : undefined}
         className={clsx(
           'app-dialog-card relative flex w-full flex-col bg-sand rounded-sharp shadow-2xl border border-line',
-          sizes[size]
+          sizes[size],
+          placement === 'right' && 'app-side-panel'
         )}
       >
         {/* Header */}
