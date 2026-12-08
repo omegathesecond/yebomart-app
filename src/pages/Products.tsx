@@ -147,6 +147,7 @@ export function Products() {
                     <p className="m mt-0.5 text-[10.5px] text-mute xl:hidden">
                       {formatCurrency(product.sellPrice)} · {product.quantity} {product.unit}
                     </p>
+                    {product.category && <p className="mt-1 text-xs text-mute xl:hidden">{product.category}</p>}
                   </div>
                 </div>
 
