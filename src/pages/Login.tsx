@@ -205,7 +205,7 @@ export function Login() {
           )}
         </div>
 
-        <p className="mt-5 text-center"><a className="inline-flex min-h-11 items-center text-sm text-brick underline" href="https://admin.yebomart.com/capture">YeboMart product team sign in</a></p>
+        <p className="mt-5 text-center"><a className="inline-flex min-h-11 items-center text-sm text-brick underline" href="https://admin.yebomart.com/team">YeboMart product team sign in</a></p>
         <div className="mt-5 text-center"><DeviceHelp /></div>
         <p className="text-center text-mist text-sm mt-6">
           © 2026 YeboMart by Omevision · Made in Eswatini

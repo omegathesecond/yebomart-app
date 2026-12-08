@@ -10,6 +10,7 @@ import {
   ExclamationTriangleIcon,
   SpeakerWaveIcon,
 } from '@heroicons/react/24/outline';
+import { Modal } from '@/components/ui/Modal';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Toast } from '@/components/ui/Toast';
@@ -44,6 +45,10 @@ const QUICK_ACTIONS = [
   { label: 'Best sellers', prompt: 'What are my best selling products this week?' },
 ];
 
+function QuestionExamples({onAsk,disabled}:{onAsk:(prompt:string)=>void;disabled:boolean}){
+ return <div className="space-y-2">{QUICK_ACTIONS.map(action=><button type="button" key={action.label} disabled={disabled} onClick={()=>onAsk(action.prompt)} className="w-full min-h-12 border border-line-strong bg-cream hover:bg-wash text-left p-3 rounded-sharp transition-colors disabled:opacity-50 disabled:cursor-not-allowed"><span className="block text-sm font-semibold text-ink">{action.label}</span><span className="block text-sm text-body mt-1">{action.prompt}</span></button>)}</div>;
+}
+
 function ReplyText({ content }: { content: string }) {
   const inline = (line: string) => line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
     part.startsWith('**') ? <strong key={i}>{part.slice(2, -2)}</strong> : part.startsWith('`') ? <span key={i} className="m">{part.slice(1, -1)}</span> : part);
@@ -72,6 +77,7 @@ export function AIChat() {
     return () => { active = false; };
   }, []);
   const [isLoading, setIsLoading] = useState(false);
+  const [examplesOpen,setExamplesOpen]=useState(false);
   const [isListening, setIsListening] = useState(false);
   // Set when an AI call returns 402 INSUFFICIENT_CREDITS — surfaces an
   // actionable top-up CTA instead of a vague "something went wrong".
@@ -261,12 +267,13 @@ export function AIChat() {
         <div className="w-12 h-12 rounded-full bg-brand flex items-center justify-center">
           <SparklesIcon className="w-6 h-6 text-ink" />
         </div>
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold text-ink">
             {shop?.assistantName || 'Yebo'} AI
           </h1>
           <p className="text-sm text-mute">Powered by Yebo AI · your business tools</p>
         </div>
+        <Button type="button" variant="secondary" aria-label="Open example questions" aria-expanded={examplesOpen} aria-haspopup="dialog" className="shrink-0 xl:hidden" onClick={()=>setExamplesOpen(true)}><LightBulbIcon className="w-5 h-5"/>Examples</Button>
       </div>
 
       <details className="border border-line p-3 mb-3 shrink-0">
@@ -275,6 +282,7 @@ export function AIChat() {
         <p className="text-xs text-mute my-3">Tools read only this business and can prepare stock drafts for your review. Questions use your plan allowance first; Till includes 20 each month. Ask a question to choose the right records; stock changes, orders and payments stay in their existing review screens.</p>
         <div className="max-h-52 overflow-auto grid sm:grid-cols-2 gap-3">{tools.map(t => <div key={t.name}><p className="text-sm font-semibold capitalize">{t.name.replace('yebomart.', '').replaceAll('_', ' ')}</p><p className="text-xs text-mute mt-1">{t.description}</p></div>)}</div>
       </details>
+      <div className="flex-1 min-h-0 grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
       {/* Messages */}
       <Card className="flex-1 overflow-hidden flex flex-col">
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -332,27 +340,6 @@ export function AIChat() {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Quick Actions */}
-        {messages.length <= 1 && (
-          <div className="px-4 pb-2">
-            <div className="flex items-center gap-2 mb-2">
-              <LightBulbIcon className="w-4 h-4 text-brick" />
-              <span className="text-sm text-mute">Try asking:</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {QUICK_ACTIONS.map((action) => (
-                <button
-                  key={action.label}
-                  onClick={() => handleSend(action.prompt)}
-                  className="px-3 py-1.5 text-sm bg-shade/50 hover:bg-shade/50 text-body rounded-full transition-colors"
-                >
-                  {action.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* Out-of-credits CTA — actionable deep link to billing, not a dead end */}
         {outOfCredits && (
           <div className="mx-4 mb-2 flex items-center gap-3 p-3 rounded-sharp bg-bad/10 border border-bad/30">
@@ -409,6 +396,9 @@ export function AIChat() {
           </div>
         </div>
       </Card>
+      <aside aria-label="Example questions" className="hidden xl:flex min-h-0 flex-col border border-line bg-sand p-4 rounded-sharp"><h2 className="text-lg font-semibold text-ink mb-3">Example questions</h2><div className="min-h-0 overflow-y-auto overscroll-contain"><QuestionExamples disabled={isLoading} onAsk={prompt=>void handleSend(prompt)}/></div></aside>
+      </div>
+      <Modal isOpen={examplesOpen} onClose={()=>setExamplesOpen(false)} title="Example questions" placement="right" size="sm"><QuestionExamples disabled={isLoading} onAsk={prompt=>{setExamplesOpen(false);void handleSend(prompt);}}/></Modal>
 
       {/* Non-blocking feedback channel */}
       <Toast toast={toast} onDismiss={dismissToast} />
