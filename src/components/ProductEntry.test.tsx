@@ -6,12 +6,12 @@ vi.mock('@/api/client',()=>({ api:{ lookupCatalogue:vi.fn(),readProductPhoto:vi.
 vi.mock('@/lib/productPhoto',()=>({ prepareProductPhoto:async(file:File)=>file }));
 vi.mock('@/components/scanner/BarcodeScanner',()=>({ BarcodeScanner:()=>null }));
 beforeEach(()=>vi.clearAllMocks());
-const match={gtin:'00036000291452',barcode:'036000291452',name:'QA product',brand:'QA',packLabel:'1 L',category:'Drinks',imageUrl:'',source:'Package',sourceUrl:'',markets:['SZ']};
+const match={gtin:'00036000291452',barcode:'036000291452',name:'QA product',brand:'QA',packLabel:'1 L',category:'Spices & Seasonings',imageUrl:'',source:'Package',sourceUrl:'',markets:['SZ']};
 it('looks up an initial scanned barcode, and applies only after review',async()=> {
  vi.mocked(api.lookupCatalogue).mockResolvedValue({data:{product:match,message:'Check package'}});
  const onApply=vi.fn().mockResolvedValue(undefined),onBarcode=vi.fn();
  render(<ProductEntry initialBarcode="0036000291452" onBarcode={onBarcode} onApply={onApply} />);
- await screen.findByText('QA product'); expect(api.lookupCatalogue).toHaveBeenCalledWith('0036000291452'); expect(onBarcode).toHaveBeenCalledWith('0036000291452'); expect(onApply).not.toHaveBeenCalled();
+ await screen.findByText('QA product'); expect(screen.getByText('Category: Spices & Seasonings')).toBeInTheDocument(); expect(api.lookupCatalogue).toHaveBeenCalledWith('0036000291452'); expect(onBarcode).toHaveBeenCalledWith('0036000291452'); expect(onApply).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'Use these details'}));
  await waitFor(()=>expect(onApply).toHaveBeenCalledWith(match,undefined));
 });

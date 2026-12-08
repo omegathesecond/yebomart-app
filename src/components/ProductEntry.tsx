@@ -82,6 +82,7 @@ export function ProductEntry({ initialBarcode = '', onBarcode, onApply, onBusyCh
       <h3 className="font-semibold">Check this product</h3>
       <p>{(match || draft)!.name || 'Name not clear — enter it below'}</p>
       <p className="text-sm text-mute">{[(match || draft)!.brand, (match || draft)!.packLabel, (match || draft)!.barcode].filter(Boolean).join(' · ')}</p>
+      {(match || draft)!.category && <p className="text-sm font-medium text-body">Category: {(match || draft)!.category}</p>}
       {match && <p className="text-xs text-mute">Source: {match.source}{match.sourceUrl && <> · <a className="underline" href={match.sourceUrl} target="_blank" rel="noreferrer">View source</a></>}</p>}
       {draft && <>{draft.warnings.map((w, i) => <p className="text-sm text-brick" key={i}>{w}</p>)}</>}
       <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy} onClick={apply}>Use these details</Button><Button type="button" variant="ghost" disabled={busy} onClick={() => { setMatch(null); setDraft(null); setPhoto(undefined); }}>Dismiss</Button></div>
