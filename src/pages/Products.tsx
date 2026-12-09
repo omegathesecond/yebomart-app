@@ -18,7 +18,8 @@ import { useInventoryStore } from '@/stores/inventoryStore';
 import { formatCurrency } from '@/types';
 
 function ProductCreateActions() {
-  return <div className="flex flex-wrap gap-2">
+  return <div className="flex flex-wrap items-start gap-2">
+    <SyncProductsButton/>
     <Link to="/products/capture" className="btn btn-secondary">Photo + barcode</Link>
     <Link to="/products/new" className="btn btn-primary"><PlusIcon className="h-5 w-5" />Add Product</Link>
   </div>;
@@ -69,7 +70,7 @@ export function Products() {
             {products.length} product{products.length !== 1 ? 's' : ''} in catalog
           </p>
         </div>
-        <div className="flex flex-wrap items-start gap-2"><SyncProductsButton/><ProductCreateActions /></div>
+        <ProductCreateActions />
       </div>
 
       {products.some(needsCataloguePrice)&&<p className="border border-line bg-wash p-3 text-sm text-body">{products.filter(needsCataloguePrice).length} synced products need pricing. Open Edit to set prices, then receive stock.</p>}
