@@ -1,7 +1,11 @@
+import {ProductPriceEditor} from '@/components/ProductPriceEditor';
+import {useLiveQuery} from 'dexie-react-hooks';
+import {db} from '@/lib/db';
+import {getSyncContext,belongsToContext} from '@/lib/outboxContext';
 import {SyncProductsButton} from '@/components/SyncProductsButton';
 import {needsCataloguePrice} from '@/lib/catalogueProduct';
 import {ProductPhoto} from '@/components/ProductPhoto';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PlusIcon,
@@ -9,13 +13,12 @@ import {
   PencilIcon,
   TrashIcon,
 } from '@heroicons/react/24/outline';
-import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/Modal';
+import {formatCurrency} from '@/types';
 import { useAuthStore } from '@/stores/authStore';
 import { useInventoryStore } from '@/stores/inventoryStore';
-import { formatCurrency } from '@/types';
 
 function ProductCreateActions() {
   return <div className="flex flex-wrap items-start gap-2">
@@ -26,10 +29,20 @@ function ProductCreateActions() {
 }
 
 export function Products() {
-  const { shop } = useAuthStore();
-  const { products, loadAll, deleteProduct } = useInventoryStore();
-  
+  const { shop,user } = useAuthStore();
+  const { products, loadAll, deleteProduct, updateProduct } = useInventoryStore();
+
   const [searchQuery, setSearchQuery] = useState('');
+  const [showCost,setShowCost]=useState(false),[onlyUnpriced,setOnlyUnpriced]=useState(false);
+  const priceInputs=useRef(new Map<string,HTMLInputElement>());
+  const canPrice=!!user&&['owner','manager'].includes(user.role.toLowerCase());
+  const queue=useLiveQuery(()=>db.syncQueue.toArray(),[])||[];
+  const pendingPrices=new Map<string,{error?:string}>();
+  for(const item of queue){
+    const data=item.data as any;
+    if(item.table!=='products'||item.action!=='update'||!belongsToContext(item,getSyncContext())||!data.updates||!('sellPrice' in data.updates||'costPrice' in data.updates))continue;
+    if(!pendingPrices.get(data.id)?.error)pendingPrices.set(data.id,{error:item.error});
+  }
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -42,11 +55,11 @@ export function Products() {
 
   // Filter products
   const filteredProducts = products.filter(p => {
-    const matchesSearch = !searchQuery || 
+    const matchesSearch = !searchQuery ||
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.barcode?.includes(searchQuery);
     const matchesCategory = !categoryFilter || p.category === categoryFilter;
-    return matchesSearch && matchesCategory;
+    return matchesSearch && matchesCategory && (!onlyUnpriced||needsCataloguePrice(p));
   });
 
   // Get unique categories from products
@@ -73,7 +86,7 @@ export function Products() {
         <ProductCreateActions />
       </div>
 
-      {products.some(needsCataloguePrice)&&<p className="border border-line bg-wash p-3 text-sm text-body">{products.filter(needsCataloguePrice).length} synced products need pricing. Open Edit to set prices, then receive stock.</p>}
+      {products.some(needsCataloguePrice)&&<p className="border border-line bg-wash p-3 text-sm text-body">{products.filter(needsCataloguePrice).length} synced products need pricing. Set selling prices below, then receive stock. Press Enter or Save & next to move down the list.</p>}
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex-1">
@@ -100,112 +113,23 @@ export function Products() {
         </div>
       </div>
 
-      {/*
-        A dense table, not a card grid. A shop carries a hundred-odd lines and
-        the job here is scanning and comparing — price against cost, what is
-        running low — which a column does and a card cannot. Cards survive on
-        phones, where there is no room for seven columns.
-      */}
+      {canPrice&&<div className="flex flex-wrap items-center gap-5 text-sm"><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={showCost} onChange={event=>setShowCost(event.target.checked)}/>Show cost price (optional)</label><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={onlyUnpriced} onChange={event=>setOnlyUnpriced(event.target.checked)}/>Needs a selling price</label><span className="text-xs text-mute">Prices save on this device and sync automatically.</span></div>}
       {filteredProducts.length > 0 ? (
-        <div className="border border-line-strong bg-cream">
-          {/* Column header — desktop only */}
-          <div className="hidden items-center gap-4 border-b border-line-strong px-4 pb-2.5 pt-3 xl:flex">
-            <span className="eyebrow flex-1">Product</span>
-            <span className="eyebrow w-[124px]">Barcode</span>
-            <span className="eyebrow w-[92px]">Category</span>
-            <span className="eyebrow w-[76px] text-right">Cost</span>
-            <span className="eyebrow w-[76px] text-right">Price</span>
-            <span className="eyebrow w-[64px] text-right">Margin</span>
-            <span className="eyebrow w-[132px] text-right">In stock</span>
-            <span className="eyebrow w-[100px] text-right">Actions</span>
-          </div>
-
-          {filteredProducts.map((product) => {
-            const isLowStock = product.quantity <= product.reorderAt;
-            const isOutOfStock = product.quantity === 0;
-            const margin =
-              product.sellPrice > 0
-                ? ((product.sellPrice - product.costPrice) / product.sellPrice) * 100
-                : 0;
-            // The meter reads against the reorder point, because "38 left" only
-            // means something next to the level this shop restocks at.
-            const fill = isOutOfStock
-              ? 0
-              : Math.max(6, Math.min(100, (product.quantity / Math.max(product.reorderAt * 2, 1)) * 100));
-
-            return (
-              <div
-                key={product.id}
-                className={`flex flex-col gap-2 border-b border-line px-4 py-3 last:border-b-0 xl:flex-row xl:items-center xl:gap-4 xl:py-3 ${
-                  isOutOfStock ? 'bg-wash' : ''
-                }`}
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  {(product.imageUrl||product.captureId) && (
-                    <div className="h-9 w-9 shrink-0 overflow-hidden border border-line bg-sand">
-                      <ProductPhoto product={product}/>
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="truncate text-[13.5px] font-medium">{product.name}</p>{needsCataloguePrice(product)&&<span className="text-xs font-medium text-warn">Set price</span>}
-                    <p className="m mt-0.5 text-[10.5px] text-mute xl:hidden">
-                      {formatCurrency(product.sellPrice)} · {product.quantity} {product.unit}
-                    </p>
-                    {product.category && <p className="mt-1 text-xs text-mute xl:hidden">{product.category}</p>}
-                  </div>
-                </div>
-
-                <span className="m hidden w-[124px] truncate text-[11.5px] text-mute xl:block">
-                  {product.barcode || '—'}
-                </span>
-                <span className="m hidden w-[92px] truncate text-[10.5px] uppercase tracking-[0.08em] text-body xl:block">
-                  {product.category || '—'}
-                </span>
-                <span className="m hidden w-[76px] text-right text-[13px] text-body xl:block">
-                  {formatCurrency(product.costPrice)}
-                </span>
-                <span className="m hidden w-[76px] text-right text-[13px] font-semibold xl:block">
-                  {formatCurrency(product.sellPrice)}
-                </span>
-                <span className={`m hidden w-[64px] text-right text-[13px] xl:block ${margin > 0 ? 'text-ok' : 'text-bad'}`}>
-                  {margin.toFixed(1)}%
-                </span>
-
-                <span className="hidden w-[132px] items-center justify-end gap-2.5 xl:flex">
-                  <span className="h-1 w-[56px] bg-shade">
-                    <span
-                      className={`block h-1 ${isOutOfStock ? '' : isLowStock ? 'bg-warn' : 'bg-ink'}`}
-                      style={{ width: `${fill}%` }}
-                    />
-                  </span>
-                  <span
-                    className={`m w-[62px] text-right text-[11.5px] ${
-                      isOutOfStock ? 'font-medium text-bad' : isLowStock ? 'font-medium text-warn' : 'text-mute'
-                    }`}
-                  >
-                    {isOutOfStock ? 'Out of stock' : isLowStock ? `${product.quantity} low` : `${product.quantity} in stock`}
-                  </span>
-                </span>
-
-                <div className="flex w-[100px] shrink-0 items-center justify-end gap-1">
-                  <Link
-                    to={`/products/${product.id}`}
-                    aria-label={`Edit ${product.name}`}
-                    className="grid h-12 w-12 shrink-0 place-items-center text-mute transition-colors hover:text-ink"
-                  >
-                    <PencilIcon className="h-4 w-4" />
-                  </Link>
-                  <button
-                    onClick={() => setDeleteId(product.id)}
-                    aria-label={`Delete ${product.name}`}
-                    className="grid h-12 w-12 shrink-0 place-items-center text-mist transition-colors hover:text-bad"
-                  >
-                    <TrashIcon className="h-4 w-4" />
-                  </button>
-                </div>
+        <div className="divide-y divide-line border border-line-strong bg-cream">
+          {filteredProducts.map((product,index) => (
+            <article key={product.id} aria-label={product.name} className="grid grid-cols-[112px_minmax(0,1fr)] gap-4 p-4 sm:grid-cols-[160px_minmax(0,1fr)] lg:grid-cols-[176px_minmax(0,1fr)_240px] lg:items-center">
+              <div className="row-span-2 flex h-36 items-center justify-center overflow-hidden border border-line bg-sand p-2 sm:h-44 lg:row-span-1 lg:h-48"><ProductPhoto product={product}/></div>
+              <div className="min-w-0 space-y-2">
+                <h2 className="break-words text-base font-semibold sm:text-lg">{product.name}</h2>
+                {needsCataloguePrice(product)&&<p className="text-xs font-semibold text-warn">Set selling price</p>}
+                {product.category&&<p className="text-xs text-mute">{product.category}</p>}
+                <p className="break-all font-mono text-xs text-mute">{product.barcode||'No barcode'}</p>
+                <p className={'text-sm '+(product.quantity<=0?'text-bad':'text-body')}>{product.quantity} {product.unit} in stock</p>
+                {canPrice&&<div className="flex flex-wrap items-center gap-2"><Link to={'/products/'+product.id} className="btn btn-secondary btn-sm min-h-11" aria-label={'Edit details for '+product.name}><PencilIcon className="h-4 w-4"/>Details</Link><button type="button" onClick={()=>setDeleteId(product.id)} aria-label={'Delete '+product.name} className="grid h-11 w-11 place-items-center text-mute hover:text-bad"><TrashIcon className="h-4 w-4"/></button></div>}
               </div>
-            );
-          })}
+              {!canPrice&&<p className="col-start-2 text-xl font-semibold">{formatCurrency(product.sellPrice)}</p>}{canPrice&&<div className="col-start-2 lg:col-start-3 lg:row-start-1"><ProductPriceEditor product={product} showCost={showCost} pending={pendingPrices.get(product.id)} onSave={updateProduct} inputRef={input=>{if(input)priceInputs.current.set(product.id,input);else priceInputs.current.delete(product.id);}} onNext={()=>{const next=filteredProducts[index+1];if(next){const input=priceInputs.current.get(next.id);input?.focus();input?.select();}}}/></div>}
+            </article>
+          ))}
         </div>
       ) : (
         <Card className="py-12 text-center">
@@ -217,15 +141,15 @@ export function Products() {
             )}
           </div>
           <h3 className="text-lg font-semibold text-ink mb-2">
-            {searchQuery || categoryFilter ? 'No products found' : 'No products yet'}
+            {onlyUnpriced?'No products need a price in this view':searchQuery || categoryFilter ? 'No products found' : 'No products yet'}
           </h3>
           <p className="text-mute mb-4">
-            {searchQuery || categoryFilter 
+            {onlyUnpriced?'Clear the pricing filter to see the full list.':searchQuery || categoryFilter
               ? 'Try adjusting your search or filters'
               : 'Add your first product to get started'
             }
           </p>
-          {!searchQuery && !categoryFilter && (
+          {!onlyUnpriced && !searchQuery && !categoryFilter && (
             <ProductCreateActions />
           )}
         </Card>
