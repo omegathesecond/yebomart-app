@@ -1,3 +1,4 @@
+import {needsCataloguePrice} from '@/lib/catalogueProduct';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Html5Qrcode, Html5QrcodeScannerState } from 'html5-qrcode';
@@ -34,6 +35,7 @@ export function MobilePOS() {
   useEffect(() => () => { if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current); }, []);
 
   const addProduct = useCallback((product: Product) => {
+    if(needsCataloguePrice(product)){setError('Set this product’s selling price in Products first.');return;}
     const inCart = useCartStore.getState().items.filter(item => item.productId === product.id).reduce((count,item) => count + item.quantity * (item.isPack ? (product.packSize || 1) : 1), 0);
     if (product.trackStock !== false && inCart >= product.quantity) { setError(`${product.name} has no more available stock`); return; }
     setError('');
@@ -209,7 +211,7 @@ export function MobilePOS() {
       <section aria-label="Find a product" className="space-y-3">
         <label className="block text-sm font-medium" htmlFor="reader-search">Find a product</label>
         <div className="relative"><MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-mute" /><input id="reader-search" ref={searchRef} type="search" inputMode="search" className="input pl-10" placeholder="Product name or code" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} /></div>
-        <div className="divide-y divide-line">{results.map(product => <button type="button" key={product.id} className="flex min-h-16 w-full items-center justify-between gap-3 py-3 text-left" disabled={product.trackStock !== false && product.quantity <= 0} onClick={() => { addProduct(product); setSearchQuery(''); searchRef.current?.blur(); }}><span>{product.name}{product.category&&<span className="block text-xs text-mute">{product.category}</span>}<span className="m block text-sm text-mute">{formatCurrency(product.sellPrice)}</span></span><PlusIcon className="h-5 w-5 shrink-0" /></button>)}</div>
+        <div className="divide-y divide-line">{results.map(product => <button type="button" key={product.id} className="flex min-h-16 w-full items-center justify-between gap-3 py-3 text-left" disabled={needsCataloguePrice(product)||product.trackStock !== false && product.quantity <= 0} onClick={() => { addProduct(product); setSearchQuery(''); searchRef.current?.blur(); }}><span>{product.name}{product.category&&<span className="block text-xs text-mute">{product.category}</span>}<span className="m block text-sm text-mute">{needsCataloguePrice(product)?'Set price in Products':formatCurrency(product.sellPrice)}</span></span><PlusIcon className="h-5 w-5 shrink-0" /></button>)}</div>
         {searchQuery.trim().length >= 2 && !results.length && <p className="text-sm text-mute">No products found</p>}
       </section>
     </main>
