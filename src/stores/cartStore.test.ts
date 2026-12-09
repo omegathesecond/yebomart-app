@@ -41,3 +41,5 @@ it('includes earlier offline credit sales when checking the next customer limit'
 });
 
 it('still returns the saved receipt if reading sync status fails after durable acceptance',async()=>{await stock(product());vi.spyOn(db.deviceReceipts,'get').mockRejectedValueOnce(new Error('Device read interrupted'));const result=await checkout();expect(result?.pendingSync).toBe(true);expect(await db.syncQueue.count()).toBe(1);expect(useCartStore.getState().items).toHaveLength(0);expect(useSyncStore.getState().lastError).toMatch(/Sale saved/);});
+
+it('does not accept an unpriced synced product offline',async()=>{await stock(product({sellPrice:0,attributes:{catalogueGtin:'00036000291452'}}));expect(await checkout()).toBeNull();expect(useCartStore.getState().error).toMatch(/selling price/);expect(await db.syncQueue.count()).toBe(0);});

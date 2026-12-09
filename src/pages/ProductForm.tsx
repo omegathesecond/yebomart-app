@@ -120,7 +120,7 @@ export function ProductForm() {
           const custom: Array<{ key: string; value: string }> = [];
           
           Object.entries(product.attributes).forEach(([key, value]) => {
-            if (definedKeys.includes(key)) {
+            if (definedKeys.includes(key)||key==='catalogueGtin') {
               defined[key] = String(value);
             } else {
               custom.push({ key, value: String(value) });
@@ -247,6 +247,7 @@ export function ProductForm() {
     if (!formData.sellPrice || parseFloat(formData.sellPrice) < 0) {
       newErrors.sellPrice = 'Valid sell price is required';
     }
+    if(attributes.catalogueGtin&&Number(formData.sellPrice)<=0)newErrors.sellPrice='Set a selling price before selling this synced product';
     if (parseFloat(formData.sellPrice) < parseFloat(formData.costPrice)) {
       newErrors.sellPrice = 'Sell price should be higher than cost price';
     }

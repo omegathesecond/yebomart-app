@@ -1,3 +1,4 @@
+import {needsCataloguePrice} from '@/lib/catalogueProduct';
 import { create } from 'zustand';
 import type { CartItem, Product, PaymentMethod, Sale, SaleItem } from '@/types';
 import type { Customer } from '@/api/client';
@@ -219,6 +220,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     );
 
     if (items.length === 0) return null;
+    if(items.some(item=>needsCataloguePrice(item.product))){set({isProcessing:false,error:'Set a selling price in Products before selling a synced product.'});return null;}
 
     // CREDIT ("on the book" / pay-later): the sale is booked against a customer's
     // ledger instead of being tendered now. A customer is mandatory — guard here

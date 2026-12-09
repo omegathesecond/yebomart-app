@@ -7,7 +7,7 @@ import { useDeviceStore } from './state';
 import { cacheProductPhotos } from './photos';
 let refreshing:Promise<void>|null=null;
 export async function refreshProducts(context:SyncContext,force=false){
- if(refreshing)return refreshing;
+ if(refreshing){await refreshing;return force?refreshProducts(context,true):undefined;}
  const scope=scopeFor(context),token=getSyncToken();
  if(!token||!navigator.onLine||usingOfflineLease())return;
  refreshing=(async()=>{

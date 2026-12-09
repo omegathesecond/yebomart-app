@@ -1,3 +1,4 @@
+import {needsCataloguePrice} from '@/lib/catalogueProduct';
 import {ScanFeedback,useScanFeedback} from '@/components/scanner/ScanFeedback';
 import { CartLink } from '@/components/pos/CartLink';
 import { QuantityInput } from '@/components/pos/QuantityInput';
@@ -154,6 +155,7 @@ export function POS() {
   const handleBarcodeScan = (barcode: string) => {
     const product = getProductByBarcode(barcode);
     if (product) {
+      if(needsCataloguePrice(product)){showToast('Set this product’s selling price in Products first.','error');return;}
       if (product.trackStock !== false && useCartStore.getState().items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0) >= product.quantity) {
         showToast(`${product.name} has no more available stock`, 'error');
         return;
@@ -342,9 +344,10 @@ export function POS() {
                   const inCart = items.find(i => i.productId === product.id && !i.isPack);
                   const inCartPack = items.find(i => i.productId === product.id && i.isPack);
                   const isLowStock = product.trackStock !== false && product.quantity <= product.reorderAt;
-                  const isOutOfStock = product.trackStock !== false && product.quantity <= 0;
+                  const priceNeeded=needsCataloguePrice(product);
+                  const isOutOfStock = priceNeeded || product.trackStock !== false && product.quantity <= 0;
                   const hasPack = product.packSize && product.packPrice;
-                  const canSellPack = hasPack && (product.trackStock === false || product.quantity >= (product.packSize || 0));
+                  const canSellPack = !priceNeeded && hasPack && (product.trackStock === false || product.quantity >= (product.packSize || 0));
 
                   return (
                     <div key={product.id} className="flex flex-col">
@@ -376,7 +379,7 @@ export function POS() {
                             isOutOfStock ? 'font-medium text-bad' :
                             isLowStock ? 'font-medium text-warn' : 'text-mute'
                           }`}>
-                            {isOutOfStock ? 'OUT' : isLowStock ? `${product.quantity} low` : `${product.quantity} left`}
+                            {priceNeeded ? 'SET PRICE' : isOutOfStock ? 'OUT' : isLowStock ? `${product.quantity} low` : `${product.quantity} left`}
                           </span>
                         </div>
                       </button>

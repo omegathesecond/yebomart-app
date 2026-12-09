@@ -1,3 +1,5 @@
+import {SyncProductsButton} from '@/components/SyncProductsButton';
+import {needsCataloguePrice} from '@/lib/catalogueProduct';
 import {ProductPhoto} from '@/components/ProductPhoto';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
@@ -67,9 +69,10 @@ export function Products() {
             {products.length} product{products.length !== 1 ? 's' : ''} in catalog
           </p>
         </div>
-        <ProductCreateActions />
+        <div className="flex flex-wrap items-start gap-2"><SyncProductsButton/><ProductCreateActions /></div>
       </div>
 
+      {products.some(needsCataloguePrice)&&<p className="border border-line bg-wash p-3 text-sm text-body">{products.filter(needsCataloguePrice).length} synced products need pricing. Open Edit to set prices, then receive stock.</p>}
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex-1">
@@ -143,7 +146,7 @@ export function Products() {
                     </div>
                   )}
                   <div className="min-w-0">
-                    <p className="truncate text-[13.5px] font-medium">{product.name}</p>
+                    <p className="truncate text-[13.5px] font-medium">{product.name}</p>{needsCataloguePrice(product)&&<span className="text-xs font-medium text-warn">Set price</span>}
                     <p className="m mt-0.5 text-[10.5px] text-mute xl:hidden">
                       {formatCurrency(product.sellPrice)} · {product.quantity} {product.unit}
                     </p>
