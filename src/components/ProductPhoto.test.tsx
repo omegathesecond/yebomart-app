@@ -1,0 +1,15 @@
+import {render,screen,waitFor,fireEvent,cleanup,act} from '@testing-library/react';
+import {afterEach,beforeEach,it,expect,vi} from 'vitest';
+import {ProductPhoto} from './ProductPhoto';
+import {setSyncContext} from '@/lib/outboxContext';
+import {db} from '@/lib/db';
+import {deviceChanged,scopeFor} from '@/offline/products';
+import {photoFor} from '@/offline/photos';
+vi.mock('@/offline/photos',()=>({photoFor:vi.fn()}));
+const context={principalId:'owner',shopId:'shop',mode:'owner' as const},product={name:'Real product',imageUrl:'https://example.com/product.png'};
+let decode=vi.fn(),create=vi.fn(),revoke=vi.fn();
+beforeEach(async()=>{setSyncContext(context);await db.devicePhotos.clear();let sequence=0;create=vi.fn(()=>`blob:photo-${++sequence}`);revoke=vi.fn();Object.defineProperty(URL,'createObjectURL',{configurable:true,value:create});Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:revoke});decode=vi.fn().mockResolvedValue(undefined);vi.stubGlobal('Image',class{src='';decode(){return decode();}});vi.mocked(photoFor).mockResolvedValue(new Blob(['image'],{type:'image/png'}));await db.devicePhotos.put({key:scopeFor(context)+':'+product.imageUrl,scope:scopeFor(context),url:product.imageUrl,blob:new Blob(['image'],{type:'image/png'}),updatedAt:1});});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.clearAllMocks();});
+it('keeps the displayed URL valid on unrelated device changes and releases it on unmount',async()=>{const view=render(<ProductPhoto product={product}/>);const image=await screen.findByRole('img',{name:product.name});expect(image).toHaveAttribute('src','blob:photo-1');await act(async()=>{deviceChanged();});expect(create).toHaveBeenCalledTimes(1);expect(revoke).not.toHaveBeenCalled();view.unmount();expect(revoke).toHaveBeenCalledWith('blob:photo-1');});
+it('decodes a changed photo before replacing and revoking the displayed one',async()=>{render(<ProductPhoto product={product}/>);await screen.findByRole('img');let finish!:()=>void;decode.mockImplementationOnce(()=>new Promise<void>(resolve=>{finish=resolve;}));await db.devicePhotos.update(scopeFor(context)+':'+product.imageUrl,{updatedAt:2});await act(async()=>{deviceChanged();});await waitFor(()=>expect(create).toHaveBeenCalledTimes(2));expect(screen.getByRole('img')).toHaveAttribute('src','blob:photo-1');expect(revoke).not.toHaveBeenCalled();await act(async()=>finish());await waitFor(()=>expect(screen.getByRole('img')).toHaveAttribute('src','blob:photo-2'));expect(revoke).toHaveBeenCalledWith('blob:photo-1');});
+it('shows a visible retry and redownloads a broken cached image',async()=>{decode.mockRejectedValueOnce(new Error('Broken cached image'));render(<ProductPhoto product={product}/>);expect(await screen.findByText('Photo unavailable')).toBeInTheDocument();expect(screen.queryByRole('img')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Retry photo'}));expect(await screen.findByRole('img',{name:product.name})).toBeInTheDocument();expect(await db.devicePhotos.count()).toBe(0);expect(photoFor).toHaveBeenCalledTimes(2);});
