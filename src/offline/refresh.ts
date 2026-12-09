@@ -4,7 +4,6 @@ import { getSyncContext, getSyncToken, usingOfflineLease } from '@/lib/outboxCon
 import type { Product, SyncContext } from '@/types';
 import { pendingFor,saveSnapshot,scopeFor } from './products';
 import { useDeviceStore } from './state';
-import { cacheProductPhotos } from './photos';
 let refreshing:Promise<void>|null=null;
 export async function refreshProducts(context:SyncContext,force=false){
  if(refreshing){await refreshing;return force?refreshProducts(context,true):undefined;}
@@ -21,7 +20,6 @@ export async function refreshProducts(context:SyncContext,force=false){
    await saveSnapshot(products,context);
    const stamp=await db.deviceMeta.get(`snapshot:${scope}`);
    if(getSyncContext()===context)useDeviceStore.setState({ready:true,lastSyncedAt:stamp?.value as number,connectionError:null});
-   void cacheProductPhotos(products,context);
   }catch(error){if(getSyncContext()===context)useDeviceStore.setState({connectionError:(error instanceof Error?error.message:'Products could not refresh.')+' Your saved device copy is still available.'});throw error;}
   finally{if(getSyncContext()===context)useDeviceStore.setState({refreshing:false});}
  })();
