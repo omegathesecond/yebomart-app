@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import {normalizeGtin} from '@/lib/barcode';
+import { useEffect, useRef, useState, useCallback } from 'react';
 
 interface Props {
   onScan: (code: string) => void;
@@ -17,19 +18,25 @@ export function ScannerInput({ onScan, enabled = true, captureKeys = true, autoF
   const callback = useRef(onScan);
   callback.current = onScan;
 
-  const receive = (value: string) => {
+  const pendingScan=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const receive = useCallback((value: string) => {
+    if(pendingScan.current)clearTimeout(pendingScan.current);pendingScan.current=null;
     const barcode = value.trim();
     if (!barcode) return;
     setLastCode(barcode);
     setCode('');
     callback.current(barcode);
-  };
+  },[]);
+
+  useEffect(()=>{if(enabled&&!typing&&code.trim().length>=3)pendingScan.current=setTimeout(()=>receive(code),150);return()=>{if(pendingScan.current)clearTimeout(pendingScan.current);pendingScan.current=null;};},[code,enabled,typing,receive]);
 
   useEffect(() => {
     if (!enabled || !captureKeys) return;
     let buffer = '';
     let last = 0;
-    const reset = () => { buffer = ''; last = 0; };
+    let suppressSuffixUntil=0;
+    let flush:ReturnType<typeof setTimeout>|null=null;
+    const reset = () => { if(flush)clearTimeout(flush);flush=null;buffer = ''; last = 0;suppressSuffixUntil=0; };
     const listen = (event: KeyboardEvent) => {
       // Never capture cash amounts, customer details, chat, or product fields.
       const target = event.target as HTMLElement | null;
@@ -42,6 +49,7 @@ export function ScannerInput({ onScan, enabled = true, captureKeys = true, autoF
       const now = performance.now();
       if (now - last > 150) buffer = '';
       if (event.key === 'Enter' || event.key === 'Tab') {
+        if(!buffer&&now<suppressSuffixUntil){event.preventDefault();event.stopPropagation();reset();return;}
         if (buffer.length >= 3) {
           event.preventDefault();
           event.stopPropagation();
@@ -53,11 +61,14 @@ export function ScannerInput({ onScan, enabled = true, captureKeys = true, autoF
       } else if (event.key.length === 1) {
         buffer = (buffer + event.key).slice(-256);
         last = now;
+        if(flush)clearTimeout(flush);flush=null;
+        if(normalizeGtin(buffer))flush=setTimeout(()=>{const scanned=buffer;reset();suppressSuffixUntil=performance.now()+500;setLastCode(scanned);callback.current(scanned);},150);
       } else if (event.key !== 'Shift') reset();
     };
     window.addEventListener('keydown', listen, true);
     window.addEventListener('blur', reset);
     return () => {
+      reset();
       window.removeEventListener('keydown', listen, true);
       window.removeEventListener('blur', reset);
     };

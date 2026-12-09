@@ -30,18 +30,19 @@ function ProductCreateActions() {
 
 export function Products() {
   const { shop,user } = useAuthStore();
-  const { products, loadAll, deleteProduct, updateProduct } = useInventoryStore();
+  const { products, loadAll, deleteProduct, saveProductListRow } = useInventoryStore();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showCost,setShowCost]=useState(false),[onlyUnpriced,setOnlyUnpriced]=useState(false);
   const priceInputs=useRef(new Map<string,HTMLInputElement>());
   const canPrice=!!user&&['owner','manager'].includes(user.role.toLowerCase());
   const queue=useLiveQuery(()=>db.syncQueue.toArray(),[])||[];
-  const pendingPrices=new Map<string,{error?:string}>();
+  const pendingRows=new Map<string,{error?:string}>();
   for(const item of queue){
     const data=item.data as any;
-    if(item.table!=='products'||item.action!=='update'||!belongsToContext(item,getSyncContext())||!data.updates||!('sellPrice' in data.updates||'costPrice' in data.updates))continue;
-    if(!pendingPrices.get(data.id)?.error)pendingPrices.set(data.id,{error:item.error});
+    if(!['products','stock'].includes(item.table)||!belongsToContext(item,getSyncContext())||(item.table==='products'&&(!data.updates||!('sellPrice' in data.updates||'costPrice' in data.updates))))continue;
+    const ids=item.table==='products'?[data.id]:data.productId?[data.productId]:(data.items||[]).map((entry:any)=>entry.productId);
+    for(const id of ids)if(!pendingRows.get(id)?.error)pendingRows.set(id,{error:item.error});
   }
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -86,7 +87,7 @@ export function Products() {
         <ProductCreateActions />
       </div>
 
-      {products.some(needsCataloguePrice)&&<p className="border border-line bg-wash p-3 text-sm text-body">{products.filter(needsCataloguePrice).length} synced products need pricing. Set selling prices below, then receive stock. Press Enter or Save & next to move down the list.</p>}
+      {products.some(needsCataloguePrice)&&<p className="border border-line bg-wash p-3 text-sm text-body">{products.filter(needsCataloguePrice).length} synced products need pricing. Set selling prices and stock below. Press Enter or Save & next to move down the list.</p>}
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex-1">
@@ -113,7 +114,7 @@ export function Products() {
         </div>
       </div>
 
-      {canPrice&&<div className="flex flex-wrap items-center gap-5 text-sm"><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={showCost} onChange={event=>setShowCost(event.target.checked)}/>Show cost price (optional)</label><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={onlyUnpriced} onChange={event=>setOnlyUnpriced(event.target.checked)}/>Needs a selling price</label><span className="text-xs text-mute">Prices save on this device and sync automatically.</span></div>}
+      {canPrice&&<div className="flex flex-wrap items-center gap-5 text-sm"><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={showCost} onChange={event=>setShowCost(event.target.checked)}/>Show cost price (optional)</label><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={onlyUnpriced} onChange={event=>setOnlyUnpriced(event.target.checked)}/>Needs a selling price</label><span className="text-xs text-mute">Prices and stock save on this device and sync automatically.</span></div>}
       {filteredProducts.length > 0 ? (
         <div className="divide-y divide-line border border-line-strong bg-cream">
           {filteredProducts.map((product,index) => (
@@ -127,7 +128,7 @@ export function Products() {
                 <p className={'text-sm '+(product.quantity<=0?'text-bad':'text-body')}>{product.quantity} {product.unit} in stock</p>
                 {canPrice&&<div className="flex flex-wrap items-center gap-2"><Link to={'/products/'+product.id} className="btn btn-secondary btn-sm min-h-11" aria-label={'Edit details for '+product.name}><PencilIcon className="h-4 w-4"/>Details</Link><button type="button" onClick={()=>setDeleteId(product.id)} aria-label={'Delete '+product.name} className="grid h-11 w-11 place-items-center text-mute hover:text-bad"><TrashIcon className="h-4 w-4"/></button></div>}
               </div>
-              {!canPrice&&<p className="col-start-2 text-xl font-semibold">{formatCurrency(product.sellPrice)}</p>}{canPrice&&<div className="col-start-2 lg:col-start-3 lg:row-start-1"><ProductPriceEditor product={product} showCost={showCost} pending={pendingPrices.get(product.id)} onSave={updateProduct} inputRef={input=>{if(input)priceInputs.current.set(product.id,input);else priceInputs.current.delete(product.id);}} onNext={()=>{const next=filteredProducts[index+1];if(next){const input=priceInputs.current.get(next.id);input?.focus();input?.select();}}}/></div>}
+              {!canPrice&&<p className="col-start-2 text-xl font-semibold">{formatCurrency(product.sellPrice)}</p>}{canPrice&&<div className="col-start-2 lg:col-start-3 lg:row-start-1"><ProductPriceEditor product={product} showCost={showCost} pending={pendingRows.get(product.id)} onSave={saveProductListRow} inputRef={input=>{if(input)priceInputs.current.set(product.id,input);else priceInputs.current.delete(product.id);}} onNext={()=>{const next=filteredProducts[index+1];if(next){const input=priceInputs.current.get(next.id);input?.focus();input?.select();}}}/></div>}
             </article>
           ))}
         </div>
