@@ -1,0 +1,11 @@
+import {beforeEach,afterEach,it,expect,vi} from 'vitest';
+import {onlinePhoto} from './photos';
+import {setSyncContext} from '@/lib/outboxContext';
+import {db} from '@/lib/db';
+const context={principalId:'owner',shopId:'shop',mode:'owner' as const};
+beforeEach(async()=>{setSyncContext(context,'verified-token');await db.devicePhotos.clear();Object.defineProperty(navigator,'onLine',{configurable:true,value:true});vi.stubGlobal('fetch',vi.fn());});
+afterEach(()=>vi.unstubAllGlobals());
+it('uses the public online address directly with no fetch, thumbnail or database write',async()=>{expect(await onlinePhoto('https://storage.googleapis.com/public/product.png',context)).toBe('https://storage.googleapis.com/public/product.png');expect(fetch).not.toHaveBeenCalled();expect(await db.devicePhotos.count()).toBe(0);});
+it('authenticates a private API photo without requiring a saved thumbnail',async()=>{const blob=new Blob(['photo'],{type:'image/png'});vi.mocked(fetch).mockResolvedValue({ok:true,headers:new Headers(),blob:async()=>blob} as Response);expect(await onlinePhoto('/api/captures/capture/image',context)).toBe(blob);expect(fetch).toHaveBeenCalledWith(new URL('https://api.yebomart.com/api/captures/capture/image'),expect.objectContaining({headers:{Authorization:'Bearer verified-token','X-Shop-Id':'shop'},credentials:'omit'}));expect(await db.devicePhotos.count()).toBe(0);});
+it('reports online request failures and unsupported addresses',async()=>{vi.mocked(fetch).mockResolvedValue({ok:false} as Response);await expect(onlinePhoto('/api/captures/capture/image',context)).rejects.toThrow('could not download');await expect(onlinePhoto('javascript:alert(1)',context)).rejects.toThrow('not supported');});
+it('asks for a connection when no local source exists offline',async()=>{Object.defineProperty(navigator,'onLine',{configurable:true,value:false});await expect(onlinePhoto('https://example.com/product.png',context)).rejects.toThrow('not saved on this device');expect(fetch).not.toHaveBeenCalled();});

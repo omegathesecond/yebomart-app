@@ -5,7 +5,6 @@ vi.mock('@/lib/db',()=>({db:{deviceMeta:{get:mocks.meta}}}));
 vi.mock('@/lib/outboxContext',()=>({getSyncContext:()=>mocks.context,getSyncToken:()=> 'verified',usingOfflineLease:()=>false}));
 vi.mock('./products',()=>({pendingFor:async()=>[],saveSnapshot:mocks.save,scopeFor:()=> 'scope'}));
 vi.mock('./state',()=>({useDeviceStore:{setState:mocks.state}}));
-vi.mock('./photos',()=>({cacheProductPhotos:vi.fn()}));
 import {refreshProducts} from './refresh';
 it('forces a new snapshot after an older in-flight download completes',async()=>{
  let release!:()=>void,started!:()=>void;const waiting=new Promise<void>(resolve=>{release=resolve}),began=new Promise<void>(resolve=>{started=resolve});
