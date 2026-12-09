@@ -5,18 +5,31 @@ import {db} from '@/lib/db';
 import {photoFor} from '@/offline/photos';
 import {onDeviceChange,scopeFor} from '@/offline/products';
 export function ProductPhoto({product,className='h-full w-full object-contain'}:{product:Pick<Product,'imageUrl'|'captureId'|'name'>;className?:string}){
- const [url,setUrl]=useState('');const [error,setError]=useState('');
+ const [url,setUrl]=useState(''),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
+ // Revoke only after React has replaced the displayed image, never while it is
+ // still being decoded or painted by the browser.
+ useEffect(()=>()=>{if(url)URL.revokeObjectURL(url);},[url]);
  useEffect(()=>{
-  let current=true,objectUrl='';const context=getSyncContext();
+  let current=true,generation=0,shown='';const context=getSyncContext();setUrl('');setError('');
   const load=async()=>{
-   if(!context)return;let blob:Blob|undefined;
-   if(product.captureId){const capture=await db.deviceCaptures.get(product.captureId);if(capture?.scope===scopeFor(context))blob=capture.processedPhoto||capture.preview;}
-   if(!blob&&product.imageUrl)blob=await photoFor(product.imageUrl,context);
-   if(!current||getSyncContext()!==context)return;
-   if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=blob?URL.createObjectURL(blob):'';setUrl(objectUrl);setError('');
+   const request=++generation;
+   if(!context)throw new Error('Reconnect your session to load product photos.');
+   let blob:Blob|undefined,version='';
+   if(product.captureId){const capture=await db.deviceCaptures.get(product.captureId);if(capture?.scope===scopeFor(context)){blob=capture.processedPhoto||capture.preview;version='capture:'+capture.id+':'+capture.updatedAt;}}
+   if(!blob&&product.imageUrl){blob=await photoFor(product.imageUrl,context);const cached=await db.devicePhotos.get(scopeFor(context)+':'+product.imageUrl);version=product.imageUrl+':'+cached?.updatedAt;}
+   if(!current||request!==generation||getSyncContext()!==context)return;
+   if(!blob){setUrl('');return;}
+   if(version===shown)return;
+   const next=URL.createObjectURL(blob);
+   try{const image=new Image();image.src=next;await image.decode();if(!current||request!==generation||getSyncContext()!==context){URL.revokeObjectURL(next);return;}shown=version;setUrl(next);setError('');}
+   catch(error){URL.revokeObjectURL(next);throw error;}
   };
-  const refresh=()=>{void load().catch(e=>{if(current)setError(e instanceof Error?e.message:'Photo unavailable');});};refresh();const off=onDeviceChange(refresh);
-  return()=>{current=false;off();if(objectUrl)URL.revokeObjectURL(objectUrl);};
- },[product.imageUrl,product.captureId]);
- return url?<img src={url} alt={product.name} className={className}/>:<span title={error||'No product photo'} className={'flex items-center justify-center text-mute '+className}>{error?'Photo unavailable':product.name.slice(0,1)}</span>;
+  const refresh=()=>{const request=generation+1;void load().catch(e=>{if(current&&request===generation){setUrl('');setError(e instanceof Error?e.message:'Photo unavailable');}});};refresh();const off=onDeviceChange(refresh);
+  return()=>{current=false;generation++;off();};
+ },[product.imageUrl,product.captureId,attempt]);
+ async function retry(){
+  try{const context=getSyncContext();if(context&&product.imageUrl)await db.devicePhotos.delete(scopeFor(context)+':'+product.imageUrl);setAttempt(value=>value+1);}
+  catch(error){setError(error instanceof Error?error.message:'The saved photo could not be refreshed.');}
+ }
+ return url?<img src={url} alt={product.name} className={className} onError={()=>{setUrl('');setError('The product photo could not be displayed.');}}/>:<span title={error||'No product photo'} className={'flex flex-col items-center justify-center text-mute '+className}>{error?<><span role="status">Photo unavailable</span><button type="button" className="btn btn-secondary mt-2 min-h-11" onClick={()=>void retry()}>Retry photo</button></>:product.name.slice(0,1)}</span>;
 }
