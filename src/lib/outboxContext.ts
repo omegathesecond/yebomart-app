@@ -2,6 +2,11 @@ import type { SyncContext, SyncQueueItem } from '@/types';
 
 // Memory only: persisted auth UI state is never proof of a verified session.
 let session: SyncContext | null = null;
+const contextListeners = new Set<()=>void>();
+export function onSyncContextChange(listener:()=>void) {
+  contextListeners.add(listener);
+  return ()=>{contextListeners.delete(listener);};
+}
 let verifiedToken: string | null = null;
 let offlineLease = false;
 let leaseExpiresAt=0;
@@ -31,6 +36,7 @@ export function setSyncContext(context: SyncContext | null, token?: string, offl
   credentials = context ? credentialSnapshot() : null;
   verifiedToken = context ? token ?? null : null;
   session = context ? Object.freeze(context) : null;
+  contextListeners.forEach(listener=>listener());
 }
 export function belongsToContext(item: SyncQueueItem, context: SyncContext | null) {
   return !!context && item.context?.principalId === context.principalId &&

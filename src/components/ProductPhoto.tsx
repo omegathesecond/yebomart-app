@@ -1,16 +1,19 @@
-import {useEffect,useState} from 'react';
-import type {Product} from '@/types';
-import {getSyncContext} from '@/lib/outboxContext';
+import {useEffect,useState,useSyncExternalStore} from 'react';
+import type {Product,SyncContext} from '@/types';
+import {getSyncContext,onSyncContextChange} from '@/lib/outboxContext';
 import {db} from '@/lib/db';
 import {photoFor} from '@/offline/photos';
 import {onDeviceChange,scopeFor} from '@/offline/products';
 export function ProductPhoto({product,className='h-full w-full object-contain'}:{product:Pick<Product,'imageUrl'|'captureId'|'name'>;className?:string}){
- const [url,setUrl]=useState(''),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
+ const context=useSyncExternalStore(onSyncContextChange,getSyncContext);
+ const [photo,setPhoto]=useState<{url:string;context:SyncContext|null}>({url:'',context:null}),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
+ const url=photo.context===context?photo.url:'';
+ const setUrl=(url:string)=>setPhoto({url,context});
  // Revoke only after React has replaced the displayed image, never while it is
  // still being decoded or painted by the browser.
  useEffect(()=>()=>{if(url)URL.revokeObjectURL(url);},[url]);
  useEffect(()=>{
-  let current=true,generation=0,shown='';const context=getSyncContext();setUrl('');setError('');
+  let current=true,generation=0,shown='';setUrl('');setError('');
   const load=async()=>{
    const request=++generation;
    if(!context)throw new Error('Reconnect your session to load product photos.');
@@ -26,7 +29,7 @@ export function ProductPhoto({product,className='h-full w-full object-contain'}:
   };
   const refresh=()=>{const request=generation+1;void load().catch(e=>{if(current&&request===generation){setUrl('');setError(e instanceof Error?e.message:'Photo unavailable');}});};refresh();const off=onDeviceChange(refresh);
   return()=>{current=false;generation++;off();};
- },[product.imageUrl,product.captureId,attempt]);
+ },[product.imageUrl,product.captureId,attempt,context]);
  async function retry(){
   try{const context=getSyncContext();if(context&&product.imageUrl)await db.devicePhotos.delete(scopeFor(context)+':'+product.imageUrl);setAttempt(value=>value+1);}
   catch(error){setError(error instanceof Error?error.message:'The saved photo could not be refreshed.');}
