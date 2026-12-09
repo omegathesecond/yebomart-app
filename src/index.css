@@ -771,3 +771,29 @@ input[type="number"] {
 .app-dialog-card.app-side-panel { height:100%; max-height:100%; border-radius:0; animation:question-panel-in 180ms ease-out; }
 @keyframes question-panel-in { from { transform:translateX(100%); } to { transform:translateX(0); } }
 @media (prefers-reduced-motion: reduce) { .app-dialog-card.app-side-panel { animation:none; } }
+
+/* The sale stays on the scan image; cart review and payment reuse the same session. */
+@layer components {
+.pos-continuous .scan-composer { gap: 10px; overflow: hidden; }
+.pos-continuous .scan-composer > .scan-stage { flex: 1; min-height: 0; flex-shrink: 1; }
+.scan-stage { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--color-line); background: var(--color-sand); }
+.scan-stage-photo { position: relative; display: flex; flex: 1; min-height: 64px; overflow: hidden; padding: 16px; }
+.scan-stage-photo > .scan-photo-enter, .scan-stage-photo > .scan-photo-exit { display:flex; align-items:center; justify-content:center; width:100%; min-height:0; }
+.scan-stage-photo img { display:block; width:100%; height:100%; object-fit:contain; }
+.scan-photo-enter { animation: sale-photo-in .28s cubic-bezier(.2,.8,.2,1) both; }
+.scan-photo-exit { position:absolute; inset:16px; animation:sale-photo-out .28s ease-in both; pointer-events:none; }
+.scan-stage-caption { flex-shrink:0; padding:8px 16px; text-align:center; }
+.scan-stage-empty { display:flex; flex:1; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+.scan-sale-footer { display:flex; flex-shrink:0; align-items:center; gap:10px; border-top:1px solid var(--color-line); padding:10px 0 env(safe-area-inset-bottom,0px); }
+.scan-sale-footer > div:first-child { margin-right:auto; }
+.scan-unknown { display:flex; flex-shrink:0; align-items:center; justify-content:space-between; gap:12px; border:1px solid var(--color-bad); padding:8px 12px; }
+.scan-search-results { max-height:180px; flex-shrink:0; overflow-y:auto; border:1px solid var(--color-line); }
+.continuous-camera { flex-shrink:0; max-height:160px; overflow:hidden; border:1px solid var(--color-line); }
+.continuous-camera video { max-height:116px; width:100%; object-fit:cover; }
+.pos-continuous .pos-cart-heading { padding:8px 12px; }
+@media (min-width:768px) and (max-width:1023px) { .pos-continuous:not(.pos-cart-page) { grid-template-columns:minmax(0,1fr) 300px; } }
+@media (max-height:450px) { .scan-stage-caption { padding:4px 8px; }.scan-stage-photo { padding:6px; }.scan-stage > [role="status"] { display:none; }.scan-sale-footer { padding:5px 0; }.continuous-camera { max-height:96px; }.continuous-camera video { max-height:64px; } }
+}
+@keyframes sale-photo-in { from { opacity:0; transform:translateX(70px) scale(.97); } to { opacity:1; transform:translateX(0) scale(1); } }
+@keyframes sale-photo-out { from { opacity:1; transform:translateX(0); } to { opacity:0; transform:translateX(-70px); } }
+@media (prefers-reduced-motion:reduce) { .scan-photo-enter,.scan-photo-exit { animation:none; } }

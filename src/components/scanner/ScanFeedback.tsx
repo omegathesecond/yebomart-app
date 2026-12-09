@@ -1,15 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { Product } from '@/types';
 
 export function useScanFeedback() {
   const [scan, setScan] = useState<{ product: Product; count: number; sequence: number } | null>(null);
-  useEffect(() => {
-    if (!scan) return;
-    const timer = setTimeout(() => setScan(null), 1800);
-    return () => clearTimeout(timer);
-  }, [scan]);
-  const confirmAdded = useCallback((product: Product, count: number) => setScan(previous => ({ product, count, sequence: (previous?.sequence ?? 0) + 1 })), []);
-  return { scan, confirmAdded };
+  const sequence=useRef(0);
+  const confirmAdded=useCallback((product:Product,count:number)=>setScan({product,count,sequence:++sequence.current}),[]);
+  const clearScan=useCallback(()=>setScan(null),[]);
+  return { scan, confirmAdded, clearScan };
 }
 
 /** One reserved line: confirming a scan never moves the products or covers payment. */

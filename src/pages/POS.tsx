@@ -1,24 +1,21 @@
-import {useSaleBarcodeSearch} from '@/components/scanner/useSaleBarcodeSearch';
+import {SaleScanInput} from '@/components/scanner/SaleScanInput';
+import {ScanStage} from '@/components/scanner/ScanStage';
+import {ContinuousBarcodeCamera} from '@/components/scanner/ContinuousBarcodeCamera';
 import {needsCataloguePrice} from '@/lib/catalogueProduct';
-import {ScanFeedback,useScanFeedback} from '@/components/scanner/ScanFeedback';
-import { CartLink } from '@/components/pos/CartLink';
+import {useScanFeedback} from '@/components/scanner/ScanFeedback';
 import { QuantityInput } from '@/components/pos/QuantityInput';
 import {ProductPhoto} from '@/components/ProductPhoto';
-import { UnknownBarcode } from '@/components/scanner/UnknownBarcode';
-import { ScannerInput } from '@/components/scanner/ScannerInput';
 import { getErrorMessage } from '@/utils/errorMessages';
 import { useState, useEffect, useRef } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeftIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   MinusIcon,
   TrashIcon,
-  QrCodeIcon,
   BanknotesIcon,
   XMarkIcon,
-  DevicePhoneMobileIcon,
   UserPlusIcon,
   UserCircleIcon,
 } from '@heroicons/react/24/outline';
@@ -29,14 +26,12 @@ import { Toast } from '@/components/ui/Toast';
 import { useToast } from '@/components/ui/useToast';
 import { CustomerPicker } from '@/components/CustomerPicker';
 import { ReceiptModal, type ReceiptSale } from '@/components/pos/ReceiptModal';
-import { TillBanner } from '@/components/TillBanner';
 import { useAuthStore } from '@/stores/authStore';
 import { useInventoryStore } from '@/stores/inventoryStore';
 import { useCartStore, useCartSubtotal, useCartDiscount, useCartTaxBreakdown } from '@/stores/cartStore';
 import { computeChange } from '@/lib/money';
 import { formatCurrency, type Product } from '@/types';
 import { PaymentMethodIcon } from '@/components/ui/PaymentMethodIcon';
-import { BarcodeScanner } from '@/components/scanner/BarcodeScanner';
 
 // Discount reasons for quick selection
 const DISCOUNT_REASONS = [
@@ -50,15 +45,18 @@ const DISCOUNT_REASONS = [
 ];
 
 export function POS() {
-  const {scan,confirmAdded}=useScanFeedback();
+  const {scan,confirmAdded,clearScan}=useScanFeedback();
   const location = useLocation();
   const navigate = useNavigate();
-  const cartPage = location.pathname === '/pos/cart';
+  const cartRoute=location.pathname==='/pos/cart';
+  const [reviewCart,setReviewCart]=useState(false),[scanFocus,setScanFocus]=useState(0);
+  const cartPage=cartRoute||reviewCart;
   const cartHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (cartPage) cartHeading.current?.focus({ preventScroll: true });
   }, [cartPage]);
   const backToSelling = () => {
+    if(!cartRoute){setReviewCart(false);setScanFocus(value=>value+1);return;}
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (location.state?.cartReturnTo === '/pos' || location.state?.cartReturnTo === '/pos/mobile') navigate(-1);
     else navigate('/pos', { replace: true });
@@ -88,27 +86,6 @@ export function POS() {
   const [showReceipt, setShowReceipt] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [lastSale, setLastSale] = useState<ReceiptSale | null>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
-  const productListRef = useRef<HTMLDivElement>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (unknownBarcode) return;
-    const revealResults = () => {
-      const list = productListRef.current, results = resultsRef.current;
-      if (!list || !results || !list.clientHeight) return;
-      const top = searchQuery.trim() ? results.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop : 0;
-      list.scrollTo({ top, behavior: 'instant' });
-    };
-    revealResults();
-    if (!searchQuery.trim()) return;
-    window.addEventListener('resize', revealResults);
-    window.visualViewport?.addEventListener('resize', revealResults);
-    return () => {
-      window.removeEventListener('resize', revealResults);
-      window.visualViewport?.removeEventListener('resize', revealResults);
-    };
-  }, [searchQuery, unknownBarcode]);
-  
   // Discount modal state
   const [showDiscountModal, setShowDiscountModal] = useState(false);
   const [discountType, setDiscountType] = useState<'percent' | 'amount'>('percent');
@@ -136,41 +113,26 @@ export function POS() {
     }
   }, [shop, loadAll]);
 
-  // Filter products by search
-  const filteredProducts = searchQuery
-    ? products.filter(p => 
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.category?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.barcode?.includes(searchQuery)
-      )
-    : products;
-
-  // Group products by category
-  const productsByCategory = filteredProducts.reduce((acc, product) => {
-    const category = product.category || 'Other';
-    if (!acc[category]) acc[category] = [];
-    acc[category].push(product);
-    return acc;
-  }, {} as Record<string, Product[]>);
-
-  const handleBarcodeScan = (barcode: string) => {
-    const product = getProductByBarcode(barcode);
-    if (product) {
-      if(needsCataloguePrice(product)){showToast('Set this product’s selling price in Products first.','error');return;}
-      if (product.trackStock !== false && useCartStore.getState().items.filter(i => i.productId === product.id).reduce((n, i) => n + i.quantity * (i.isPack ? (product.packSize || 1) : 1), 0) >= product.quantity) {
-        showToast(`${product.name} has no more available stock`, 'error');
-        return;
-      }
-      addItem(product);confirmAdded(product,useCartStore.getState().items.filter(i=>i.productId===product.id).reduce((n,i)=>n+i.quantity,0));
-      setSearchQuery('');
-      setShowScanner(false);
-    } else {
-      setSearchQuery('');
-      setUnknownBarcode(barcode); setShowScanner(false);
-    }
+  const filteredProducts=searchQuery.trim()?products.filter(p=>p.name.toLowerCase().includes(searchQuery.toLowerCase())||p.barcode?.includes(searchQuery)).slice(0,8):[];
+  const scanningEnabled=!cartPage&&!showPaymentMethods&&!isProcessing&&!showCashModal&&!showDiscountModal&&!showReceipt&&!showCustomerPicker;
+  useEffect(()=>{if(!items.length)clearScan();},[items.length,clearScan]);
+  const clearSale=()=>{clear();clearScan();setUnknownBarcode('');setSearchQuery('');setScanFocus(value=>value+1);};
+  const addSaleProduct=(product:Product)=>{
+    if(!scanningEnabled)return;
+    setSearchQuery('');setUnknownBarcode('');setScanFocus(value=>value+1);
+    if(needsCataloguePrice(product)){showToast('Set this product’s selling price in Products first.','error');return;}
+    const inCart=useCartStore.getState().items.filter(item=>item.productId===product.id).reduce((n,item)=>n+item.quantity*(item.isPack?(product.packSize||1):1),0);
+    if(product.trackStock!==false&&inCart>=product.quantity){showToast(`${product.name} has no more available stock`,'error');return;}
+    addItem(product);confirmAdded(product,inCart+1);
   };
-
-  const scanSearchKey=useSaleBarcodeSearch(searchQuery,setSearchQuery,getProductByBarcode,handleBarcodeScan,!cartPage&&!unknownBarcode&&!showPaymentMethods&&!isProcessing&&!showScanner&&!showCashModal&&!showDiscountModal&&!showReceipt&&!showCustomerPicker);
+  const handleBarcodeScan=(barcode:string)=>{
+    if(!scanningEnabled)return;
+    const product=getProductByBarcode(barcode.trim());
+    if(product){addSaleProduct(product);return;}
+    setSearchQuery('');setUnknownBarcode(barcode);setScanFocus(value=>value+1);
+  };
+  const latest=scan&&items.some(item=>item.productId===scan.product.id)?scan.product:items.at(-1)?.product;
+  const currentScan=latest?{product:latest,count:items.filter(item=>item.productId===latest.id).reduce((n,item)=>n+item.quantity*(item.isPack?(latest.packSize||1):1),0),sequence:scan?.sequence||0}:null;
 
   // Handle cash payment - show modal for change calculation
   const handleCashPayment = () => {
@@ -288,143 +250,14 @@ export function POS() {
   };
 
   return (
-    <div className={`pos-workspace ${cartPage ? 'pos-cart-page' : ''}`}>
-      {/* Products Section */}
-      <section className="pos-catalogue" aria-label="Products for sale">
-        {/* Search Bar */}
-        <div className="pos-search flex flex-wrap gap-2 mb-3">
-          <div className="min-w-0 flex-1 basis-40">
-            <Input
-              ref={searchRef}
-              aria-label="Search products"
-              placeholder="Search products or scan barcode..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={scanSearchKey}
-              leftIcon={<MagnifyingGlassIcon className="w-5 h-5" />}
-            />
-          </div>
-          <Button
-            variant="secondary"
-            onClick={() => setShowScanner(true)}
-            className="px-4"
-            title="Scan barcode"
-            aria-label="Scan barcode"
-          >
-            <QrCodeIcon className="w-5 h-5" />
-          </Button>
-          {/* Mobile POS link - scan-centric mode */}
-          <Link
-            to="/pos/mobile"
-            className="px-4 py-2 bg-brand hover:bg-brand text-ink rounded-sharp flex items-center gap-2 transition-colors"
-            title="Scanner view for Android POS"
-            aria-label="Reader view"
-          >
-            <DevicePhoneMobileIcon className="w-5 h-5" />
-            <span className="text-sm font-medium">Reader</span>
-          </Link>
-          <CartLink className="pos-search-cart btn btn-secondary">Cart · {items.reduce((count, item) => count + item.quantity, 0)}</CartLink>
-        </div>
-
-        {/* Product Grid */}
-        <div ref={productListRef} className="pos-product-list min-h-0 flex-1 overflow-y-auto pr-1">
-          <TillBanner />
-        {unknownBarcode && <UnknownBarcode code={unknownBarcode} onDismiss={() => setUnknownBarcode('')} />}
-        <ScanFeedback scan={scan}/>
-        <details className="mb-2 shrink-0 border-b border-line">
-          <summary className="cursor-pointer py-3 text-sm text-mute">Scanner options</summary>
-          <ScannerInput onScan={handleBarcodeScan} enabled={!cartPage && !unknownBarcode && !showPaymentMethods && !isProcessing && !showScanner && !showCashModal && !showDiscountModal && !showReceipt && !showCustomerPicker} />
-        </details>
-
-          <div ref={resultsRef} className="space-y-6">
-          {Object.entries(productsByCategory).map(([category, categoryProducts]) => (
-            <div key={category}>
-              <div className="sticky top-0 z-10 mb-3 flex items-center gap-3 bg-cream py-1.5">
-                <span className="eyebrow">{category}</span>
-                <span className="h-px flex-1 bg-line" />
-              </div>
-              <div className="pos-product-grid">
-                {categoryProducts.map((product) => {
-                  const inCart = items.find(i => i.productId === product.id && !i.isPack);
-                  const inCartPack = items.find(i => i.productId === product.id && i.isPack);
-                  const isLowStock = product.trackStock !== false && product.quantity <= product.reorderAt;
-                  const priceNeeded=needsCataloguePrice(product);
-                  const isOutOfStock = priceNeeded || product.trackStock !== false && product.quantity <= 0;
-                  const hasPack = product.packSize && product.packPrice;
-                  const canSellPack = !priceNeeded && hasPack && (product.trackStock === false || product.quantity >= (product.packSize || 0));
-
-                  return (
-                    <div key={product.id} className="flex flex-col">
-                      <button
-                        onClick={() => !isOutOfStock && addItem(product)}
-                        disabled={isOutOfStock}
-                        className={`pos-product-card flex flex-1 flex-col justify-between text-left ${
-                          inCart ? 'is-in-cart' : ''
-                        } ${isOutOfStock ? 'opacity-60 cursor-not-allowed' : ''} ${
-                          hasPack ? 'rounded-b-none border-b-0' : ''
-                        }`}
-                      >
-                        <div className="pos-product-photo"><ProductPhoto product={product}/></div>
-                        <div className="flex items-start justify-between gap-1.5">
-                          <h4 className="line-clamp-2 text-[15px] font-medium leading-[1.3]">
-                            {product.name}
-                          </h4>
-                          {inCart && (
-                            <span className="m grid h-[19px] w-[19px] shrink-0 place-items-center bg-brand text-[11px] font-semibold text-ink">
-                              {inCart.quantity}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="m text-[16px] font-semibold">
-                            {formatCurrency(product.sellPrice)}
-                          </span>
-                          <span className={`m text-[10.5px] ${
-                            isOutOfStock ? 'font-medium text-bad' :
-                            isLowStock ? 'font-medium text-warn' : 'text-mute'
-                          }`}>
-                            {priceNeeded ? 'SET PRICE' : isOutOfStock ? 'OUT' : isLowStock ? `${product.quantity} low` : `${product.quantity} left`}
-                          </span>
-                        </div>
-                      </button>
-                      {/* Pack option */}
-                      {hasPack && (
-                        <button
-                          onClick={() => canSellPack && addItem(product, true)}
-                          disabled={!canSellPack}
-                          className={`rounded-b-sharp border px-3 py-2 text-[11.5px] transition-colors ${
-                            inCartPack
-                              ? 'border-ink bg-wash font-medium text-ink'
-                              : 'border-line bg-sand text-body hover:border-line-strong'
-                          } ${!canSellPack ? 'cursor-not-allowed opacity-60' : ''}`}
-                        >
-                          <span className="flex items-center justify-between">
-                            <span className="m uppercase tracking-[0.04em]">{product.packSize}-pack</span>
-                            <span className="m font-semibold">{formatCurrency(product.packPrice!)}</span>
-                            {inCartPack && (
-                              <span className="m ml-1 grid h-4 w-4 place-items-center bg-brand text-[10px] font-semibold text-ink">
-                                {inCartPack.quantity}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-
-          {filteredProducts.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <MagnifyingGlassIcon className="w-12 h-12 text-mist mb-3" />
-              <p className="text-mute">No products found</p>
-              <p className="text-sm text-mist">Try a different search term</p>
-            </div>
-          )}
-          </div>
-        </div>
+    <div className={`pos-workspace pos-continuous ${cartPage ? 'pos-cart-page' : ''}`}>
+      <section className="pos-catalogue scan-composer" aria-label="Continuous scanning sale" aria-hidden={cartPage}>
+        <SaleScanInput value={searchQuery} onChange={setSearchQuery} onScan={handleBarcodeScan} lookup={getProductByBarcode} enabled={scanningEnabled} cameraOn={showScanner} focusKey={scanFocus} onStart={()=>setScanFocus(value=>value+1)} onCamera={()=>{setShowScanner(value=>!value);setScanFocus(value=>value+1);}}/>
+        {unknownBarcode&&<div role="alert" className="scan-unknown"><div><strong>Product not found</strong><p className="font-mono text-xs">{unknownBarcode}</p></div><button type="button" className="btn btn-secondary min-h-11" onClick={()=>{setUnknownBarcode('');setSearchQuery('');setScanFocus(value=>value+1);}}>Clear</button></div>}
+        {searchQuery&&filteredProducts.length>0&&<div className="scan-search-results" aria-label="Matching products">{filteredProducts.map(product=><button type="button" key={product.id} className="flex min-h-14 w-full items-center justify-between gap-3 border-b border-line p-2 text-left" onClick={()=>addSaleProduct(product)}><span>{product.name}</span><strong>{formatCurrency(product.sellPrice)}</strong></button>)}</div>}
+        {showScanner&&<ContinuousBarcodeCamera active={showScanner&&scanningEnabled} onScan={handleBarcodeScan}/>}
+        <ScanStage scan={currentScan}/>
+        <footer className="scan-sale-footer"><div><p className="text-xs text-mute">Total · {items.reduce((n,item)=>n+item.quantity,0)} items</p><strong className="m text-3xl">{formatCurrency(cartTotal)}</strong></div><button type="button" className="btn btn-secondary min-h-12" onClick={()=>setReviewCart(true)}>Cart</button><Button className="min-h-12" disabled={!items.length||isProcessing} aria-label="Complete sale" onClick={()=>setShowPaymentMethods(true)}>Complete</Button></footer>
       </section>
 
       {/* Cart Section */}
@@ -434,10 +267,10 @@ export function POS() {
           <div className="flex items-center justify-between">
             {cartPage && <button type="button" className="btn btn-secondary" onClick={backToSelling}><ArrowLeftIcon className="h-5 w-5" />Back</button>}
             <h2 ref={cartHeading} tabIndex={-1} className="text-lg font-semibold text-ink">Cart</h2>
-            {!cartPage && <CartLink className="text-sm underline min-h-12 flex items-center">Open cart</CartLink>}
+            {!cartPage&&<button type="button" className="text-sm underline min-h-12" onClick={()=>setReviewCart(true)}>Expand cart</button>}
             {items.length > 0 && (
               <button
-                onClick={clear}
+                onClick={clearSale}
                 className="text-sm text-bad hover:text-bad"
               >
                 Clear all
@@ -490,7 +323,7 @@ export function POS() {
               <BanknotesIcon className="mb-3 h-7 w-7 text-mist" />
               <p className="text-[13.5px] text-mute">Nothing rung up yet</p>
               <p className="m mt-1 text-[10.5px] uppercase tracking-[0.1em] text-mist">
-                Tap a product to add it
+                Scan a product to add it
               </p>
             </div>
           ) : (
@@ -505,7 +338,7 @@ export function POS() {
 
               return (
                 <div key={itemKey} className="pos-cart-item">
-                  <div className="pos-item-name min-w-0">
+                  <div className="pos-item-name min-w-0"><div className="float-left mr-3 h-14 w-14"><ProductPhoto product={item.product}/></div>
                     <h4 className="line-clamp-2 text-[15px] font-medium">
                       {item.product.name}
                       {item.isPack && item.product.packSize && (
@@ -612,16 +445,9 @@ export function POS() {
         </div>
         <footer className="pos-checkout-footer border-t border-line">
           <div className="pos-footer-total"><span className="text-sm text-mute">Amount due</span><strong className="m text-2xl">{formatCurrency(cartTotal)}</strong></div>
-          <Button className="pos-pay-action" size="lg" disabled={!items.length || isProcessing} onClick={() => setShowPaymentMethods(true)}>Choose payment</Button>
+          <Button className="pos-pay-action" size="lg" disabled={!items.length || isProcessing} onClick={() => setShowPaymentMethods(true)}>Complete</Button>
         </footer>
       </section>
-
-      <CartLink
-        className="pos-basket-toggle btn btn-primary"
-      >
-        <span>Open cart · {items.reduce((count, item) => count + item.quantity, 0)} items</span>
-        <span className="m">{formatCurrency(cartTotal)}</span>
-      </CartLink>
 
       <Modal isOpen={showPaymentMethods} onClose={() => setShowPaymentMethods(false)} title="Payment method" size="sm">
         <div className="text-sm text-mute">Amount due <strong className="m float-right text-ink">{formatCurrency(cartTotal)}</strong></div>
@@ -683,14 +509,6 @@ export function POS() {
               )}
             </button>
       </Modal>
-
-      {/* Barcode Scanner Modal */}
-      {showScanner && (
-        <BarcodeScanner
-          onScan={handleBarcodeScan}
-          onClose={() => setShowScanner(false)}
-        />
-      )}
 
       {/* Customer Picker */}
       <CustomerPicker
