@@ -33,6 +33,7 @@ export function Products() {
   const { products, loadAll, deleteProduct, saveProductListRow } = useInventoryStore();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [listErrors,setListErrors]=useState<Record<string,string>>({});
   const [showCost,setShowCost]=useState(false),[onlyUnpriced,setOnlyUnpriced]=useState(false);
   const priceInputs=useRef(new Map<string,HTMLInputElement>());
   const canPrice=!!user&&['owner','manager'].includes(user.role.toLowerCase());
@@ -87,7 +88,8 @@ export function Products() {
         <ProductCreateActions />
       </div>
 
-      {products.some(needsCataloguePrice)&&<p className="border border-line bg-wash p-3 text-sm text-body">{products.filter(needsCataloguePrice).length} synced products need pricing. Set selling prices and stock below. Press Enter or Save & next to move down the list.</p>}
+      {products.some(needsCataloguePrice)&&<p className="border border-line bg-wash p-3 text-sm text-body">{products.filter(needsCataloguePrice).length} synced products need pricing. Set selling prices and stock below. Edits save automatically when you move to the next product.</p>}
+      {Object.keys(listErrors).length>0&&<div role="alert" className="border border-bad p-3 text-sm text-bad"><p>Some edits need attention.</p>{Object.entries(listErrors).map(([id,message])=><p key={id}>{message}</p>)}</div>}
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex-1">
@@ -128,7 +130,7 @@ export function Products() {
                 <p className={'text-sm '+(product.quantity<=0?'text-bad':'text-body')}>{product.quantity} {product.unit} in stock</p>
                 {canPrice&&<div className="flex flex-wrap items-center gap-2"><Link to={'/products/'+product.id} className="btn btn-secondary btn-sm min-h-11" aria-label={'Edit details for '+product.name}><PencilIcon className="h-4 w-4"/>Details</Link><button type="button" onClick={()=>setDeleteId(product.id)} aria-label={'Delete '+product.name} className="grid h-11 w-11 place-items-center text-mute hover:text-bad"><TrashIcon className="h-4 w-4"/></button></div>}
               </div>
-              {!canPrice&&<p className="col-start-2 text-xl font-semibold">{formatCurrency(product.sellPrice)}</p>}{canPrice&&<div className="col-start-2 lg:col-start-3 lg:row-start-1"><ProductPriceEditor product={product} showCost={showCost} pending={pendingRows.get(product.id)} onSave={saveProductListRow} inputRef={input=>{if(input)priceInputs.current.set(product.id,input);else priceInputs.current.delete(product.id);}} onNext={()=>{const next=filteredProducts[index+1];if(next){const input=priceInputs.current.get(next.id);input?.focus();input?.select();}}}/></div>}
+              {!canPrice&&<p className="col-start-2 text-xl font-semibold">{formatCurrency(product.sellPrice)}</p>}{canPrice&&<div className="col-start-2 lg:col-start-3 lg:row-start-1"><ProductPriceEditor product={product} showCost={showCost} pending={pendingRows.get(product.id)} onSave={saveProductListRow} onError={message=>setListErrors(current=>({...current,[product.id]:message}))} onSaved={()=>setListErrors(current=>{const next={...current};delete next[product.id];return next;})} inputRef={input=>{if(input)priceInputs.current.set(product.id,input);else priceInputs.current.delete(product.id);}} onNext={()=>{const next=filteredProducts[index+1];if(next){const input=priceInputs.current.get(next.id);input?.focus();input?.select();}}}/></div>}
             </article>
           ))}
         </div>
