@@ -66,3 +66,12 @@ it('does not allow the keyboard mode control to focus a disabled scanner', () =>
   render(<ScannerInput onScan={vi.fn()} enabled={false} />);
   expect(screen.getByRole('button', { name: 'Type barcode' })).toBeDisabled();
 });
+it('automatically accepts scanner-field input without requiring a suffix or Use code tap',async()=>{
+ const scan=vi.fn();render(<ScannerInput onScan={scan}/>);fireEvent.change(screen.getByLabelText('Scanner barcode'),{target:{value:'036000291452'}});await new Promise(resolve=>setTimeout(resolve,180));expect(scan).toHaveBeenCalledExactlyOnceWith('036000291452');expect(screen.getByLabelText('Scanner barcode')).toHaveValue('');
+});
+it('does not automatically submit manually typed barcode text',async()=>{
+ const scan=vi.fn();render(<ScannerInput onScan={scan}/>);fireEvent.click(screen.getByRole('button',{name:'Type barcode'}));fireEvent.change(screen.getByLabelText('Scanner barcode'),{target:{value:'036000291452'}});await new Promise(resolve=>setTimeout(resolve,180));expect(scan).not.toHaveBeenCalled();fireEvent.keyDown(screen.getByLabelText('Scanner barcode'),{key:'Enter'});expect(scan).toHaveBeenCalledOnce();
+});
+it('accepts a complete GTIN keyboard burst without a suffix while a till button is focused',async()=>{
+ const scan=vi.fn();render(<><ScannerInput onScan={scan}/><button>Cash</button></>);const cash=screen.getByRole('button',{name:'Cash'});cash.focus();for(const key of '036000291452')fireEvent.keyDown(cash,{key});await new Promise(resolve=>setTimeout(resolve,180));expect(scan).toHaveBeenCalledExactlyOnceWith('036000291452');expect(fireEvent.keyDown(cash,{key:'Enter'})).toBe(false);expect(scan).toHaveBeenCalledOnce();
+});

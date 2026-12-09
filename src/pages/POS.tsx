@@ -1,3 +1,4 @@
+import {useSaleBarcodeSearch} from '@/components/scanner/useSaleBarcodeSearch';
 import {needsCataloguePrice} from '@/lib/catalogueProduct';
 import {ScanFeedback,useScanFeedback} from '@/components/scanner/ScanFeedback';
 import { CartLink } from '@/components/pos/CartLink';
@@ -169,6 +170,8 @@ export function POS() {
     }
   };
 
+  const scanSearchKey=useSaleBarcodeSearch(searchQuery,setSearchQuery,getProductByBarcode,handleBarcodeScan,!cartPage&&!unknownBarcode&&!showPaymentMethods&&!isProcessing&&!showScanner&&!showCashModal&&!showDiscountModal&&!showReceipt&&!showCustomerPicker);
+
   // Handle cash payment - show modal for change calculation
   const handleCashPayment = () => {
     if (!user || !shop || items.length === 0) {
@@ -297,6 +300,7 @@ export function POS() {
               placeholder="Search products or scan barcode..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={scanSearchKey}
               leftIcon={<MagnifyingGlassIcon className="w-5 h-5" />}
             />
           </div>

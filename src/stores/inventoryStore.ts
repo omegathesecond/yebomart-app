@@ -14,7 +14,7 @@ import api from '@/api/client';
 import {call,type Workspace} from '@/restaurant/api';
 import {getSyncContext,usingOfflineLease} from '@/lib/outboxContext';
 import {db} from '@/lib/db';
-import {readProducts,enqueue,pendingFor,scopeFor,onDeviceChange} from '@/offline/products';
+import {readProducts,enqueue,enqueueOperations,type DeviceOperation,pendingFor,scopeFor,onDeviceChange} from '@/offline/products';
 import {refreshProducts} from '@/offline/refresh';
 import {useSyncStore} from './syncStore';
 import {useDeviceStore} from '@/offline/state';
@@ -26,8 +26,18 @@ async function localInventory(){
  useInventoryStore.setState({products,alerts});
 }
 function currentContext(){const c=getSyncContext();if(!c)throw new Error('Sign in to this shop first.');return c;}
+async function publishQueuedChanges(){await localInventory();await useSyncStore.getState().refreshPending();void useSyncStore.getState().replay();}
 async function queueChange(table:string,data:unknown,action:'create'|'update'='create',id=crypto.randomUUID()){
- const context=currentContext();await enqueue(table,action,data,context,id);await localInventory();await useSyncStore.getState().refreshPending();void useSyncStore.getState().replay();
+ const context=currentContext();await enqueue(table,action,data,context,id);await publishQueuedChanges();
+}
+
+export interface ProductListChanges {sellPrice?:number;costPrice?:number;quantity?:number;expectedQuantity?:number}
+function productEdit(product:Product,updates:Partial<Omit<Product,'quantity'>>):DeviceOperation|null{
+ const {shopId:_shop,createdAt:_created,updatedAt:_updated,id:_id,...fields}=updates;
+ for(const key of Object.keys(fields)){const value=(fields as any)[key],previous=(product as any)[key];if(value===undefined||JSON.stringify(value??null)===JSON.stringify(previous??null))delete (fields as any)[key];}
+ if(!Object.keys(fields).length)return null;
+ const operationId=crypto.randomUUID();
+ return {table:'products',action:'update',id:operationId,data:{id:product.id,operationId,expectedValues:Object.fromEntries(Object.keys(fields).map(key=>[key,(product as any)[key]??null])),updates:fields}};
 }
 
 interface InventoryState {
@@ -54,6 +64,7 @@ interface InventoryState {
   // Products
   addProduct: (product: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>) => Promise<string>;
   updateProduct: (id: string, updates: Partial<Omit<Product, 'quantity'>>) => Promise<void>;
+  saveProductListRow: (id:string,changes:ProductListChanges)=>Promise<void>;
   deleteProduct: (id: string) => Promise<void>;
   searchProducts: (query: string) => Product[];
   getProductByBarcode: (barcode: string) => Product | undefined;
@@ -174,12 +185,23 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
     return localId;
   },
   updateProduct: async (id, updates) => {
-    const context=currentContext();const product=get().products.find(p=>p.id===id);if(!product)throw new Error('Product not found on this device.');
-    const {shopId: _shopId,createdAt:_created,updatedAt:_updated,id:_id,...fields}=updates;
-    for(const key of Object.keys(fields)){const value=(fields as any)[key],previous=(product as any)[key];if(value===undefined||JSON.stringify(value??null)===JSON.stringify(previous??null))delete (fields as any)[key];}
-    if(!Object.keys(fields).length)return;
-    const operationId=crypto.randomUUID();
-    await queueChange('products',{id,operationId,expectedValues:Object.fromEntries(Object.keys(fields).map(key=>[key,(product as any)[key]??null])),updates:fields},'update',operationId);
+    const context=currentContext(),product=get().products.find(p=>p.id===id);if(!product)throw new Error('Product not found on this device.');
+    const operation=productEdit(product,updates);if(!operation)return;
+    await enqueueOperations([operation],context);await publishQueuedChanges();
+  },
+  saveProductListRow: async(id,changes)=>{
+    const context=currentContext(),product=get().products.find(p=>p.id===id);if(!product)throw new Error('Product not found on this device.');
+    const {quantity,expectedQuantity,...prices}=changes;
+    if(Object.values(prices).some(value=>value!==undefined&&(!Number.isFinite(value)||value<0)))throw new Error('Enter valid prices at zero or above.');
+    if(quantity!==undefined){
+      if(!Number.isInteger(quantity)||quantity<0||quantity>2147483647)throw new Error('Stock must be a whole number at zero or above.');
+      if(product.quantity!==expectedQuantity)throw new Error('Stock changed while you were editing. Check the latest stock count and try again.');
+    }
+    const operations:DeviceOperation[]=[];
+    const edit=productEdit(product,prices);if(edit)operations.push(edit);
+    if(quantity!==undefined&&quantity!==product.quantity){const localId=crypto.randomUUID();operations.push({table:'stock',action:'create',id:localId,data:{kind:'adjust',productId:id,quantity:quantity-product.quantity,type:'ADJUSTMENT',note:`Stock count entered in product list (${product.quantity} → ${quantity})`,localId}});}
+    if(!operations.length)return;
+    await enqueueOperations(operations,context);await publishQueuedChanges();
   },
   deleteProduct: async (id) => {await get().updateProduct(id,{isActive:false});},
 

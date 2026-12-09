@@ -26,3 +26,9 @@ it('shows the actual pending sync error and preserves drafts across unrelated pr
  const view=render(<ProductPriceEditor product={product} showCost={false} pending={{error:'Price changed on another device'}} onSave={vi.fn()} onNext={()=>{}}/>);expect(screen.getByRole('alert')).toHaveTextContent('Price changed');
  fireEvent.change(screen.getByLabelText('Selling price for Yam flour'),{target:{value:'19'}});view.rerender(<ProductPriceEditor product={{...product,costPrice:9}} showCost={false} onSave={vi.fn()} onNext={()=>{}}/>);expect(screen.getByLabelText('Selling price for Yam flour')).toHaveValue('19');
 });
+it('saves total stock with the price in one list action',async()=>{
+ const save=vi.fn().mockResolvedValue(undefined);render(<ProductPriceEditor product={product} showCost={false} onSave={save} onNext={()=>{}}/>);fireEvent.change(screen.getByLabelText('Selling price for Yam flour'),{target:{value:'18'}});fireEvent.change(screen.getByLabelText('Stock quantity for Yam flour'),{target:{value:'20'}});fireEvent.submit(screen.getByRole('form'));await waitFor(()=>expect(save).toHaveBeenCalledWith('p',{sellPrice:18,quantity:20,expectedQuantity:4}));
+});
+it('offers latest-stock recovery instead of overwriting a changed count',()=>{
+ const save=vi.fn(),view=render(<ProductPriceEditor product={product} showCost={false} onSave={save} onNext={()=>{}}/>);fireEvent.change(screen.getByLabelText('Stock quantity for Yam flour'),{target:{value:'20'}});view.rerender(<ProductPriceEditor product={{...product,quantity:3}} showCost={false} onSave={save} onNext={()=>{}}/>);expect(screen.getByRole('alert')).toHaveTextContent('Stock changed to 3');fireEvent.click(screen.getByRole('button',{name:'Use latest stock'}));expect(screen.getByLabelText('Stock quantity for Yam flour')).toHaveValue('3');expect(screen.queryByRole('alert')).toBeNull();
+});

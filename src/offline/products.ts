@@ -45,20 +45,27 @@ export async function saveSnapshot(products:Product[], context:SyncContext) {
   });
   deviceChanged();
 }
-export async function enqueue(table:string,action:SyncQueueItem['action'],data:any,context:SyncContext,id=crypto.randomUUID()) {
+export interface DeviceOperation {table:string;action:SyncQueueItem['action'];data:any;id:string}
+/** A list-row save is durable as one local unit, even when it needs multiple server operations. */
+export async function enqueueOperations(operations:DeviceOperation[],context:SyncContext){
   await db.transaction('rw',db.syncQueue,db.deviceProducts,async()=>{
-    const existing=await db.syncQueue.get(id);
-    if(existing){if(!belongsToContext(existing,context)||JSON.stringify(existing.data)!==JSON.stringify(data))throw new Error('This saved operation has different details.');return;}
-    const latest=await db.syncQueue.orderBy('createdAt').last();
-    const createdAt=new Date(Math.max(Date.now(),new Date(latest?.createdAt || 0).getTime()+1));
-    if(table==='products' && action==='create') {
-      const scope=scopeFor(context);
-      const product={...data,shopId:context.shopId,id:data.localId,quantity:0,isActive:true,trackStock:data.trackStock!==false,createdAt,updatedAt:createdAt};
-      await db.deviceProducts.put({key:`${scope}:${product.id}`,scope,id:product.id,product});
+    for(const {table,action,data,id} of operations){
+      const existing=await db.syncQueue.get(id);
+      if(existing){if(!belongsToContext(existing,context)||JSON.stringify(existing.data)!==JSON.stringify(data))throw new Error('This saved operation has different details.');continue;}
+      const latest=await db.syncQueue.orderBy('createdAt').last();
+      const createdAt=new Date(Math.max(Date.now(),new Date(latest?.createdAt || 0).getTime()+1));
+      if(table==='products' && action==='create') {
+        const scope=scopeFor(context);
+        const product={...data,shopId:context.shopId,id:data.localId,quantity:0,isActive:true,trackStock:data.trackStock!==false,createdAt,updatedAt:createdAt};
+        await db.deviceProducts.put({key:`${scope}:${product.id}`,scope,id:product.id,product});
+      }
+      await db.syncQueue.add({id,table,action,data,context,createdAt,attempts:0});
     }
-    await db.syncQueue.add({id,table,action,data,context,createdAt,attempts:0});
   });
-  deviceChanged(); return id;
+  deviceChanged();
+}
+export async function enqueue(table:string,action:SyncQueueItem['action'],data:any,context:SyncContext,id=crypto.randomUUID()){
+  await enqueueOperations([{table,action,data,id}],context);return id;
 }
 export async function acknowledge(id:string,result:any,stockUpdates:Product[]=[]){
   await db.transaction('rw',db.syncQueue,db.deviceProducts,db.deviceReceipts,async()=>{
