@@ -7,6 +7,6 @@ export interface LocalCapture {
   id: string; scope: string; shopId: string; context: SyncContext; shared: boolean;
   photo: Blob; preview: Blob; barcode?: string; name?: string;
   status: 'LOCAL'|'UPLOADING'|'PROCESSING'|'READY'|'FAILED'|'APPROVED';
-  pairedOnServer?:boolean; serverStatus?: string; draft?: { name: string; brand: string; packLabel: string; category: string; warnings: string[] };
+  pairedOnServer?:boolean; retakeRequired?:boolean; serverStatus?: string; draft?: { name: string; brand: string; packLabel: string; category: string; warnings: string[] };
   processedPhoto?: Blob; error?: string; createdAt: number; updatedAt: number;
 }

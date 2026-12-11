@@ -56,3 +56,10 @@ it('pulls admin approval back to a contributed capture on the phone',async()=>{
  await db.deviceCaptures.put({id,scope:scopeFor(context),shopId:'shop',context,shared:true,photo,preview:photo,barcode:'6001206438684',pairedOnServer:true,status:'READY',serverStatus:'READY',createdAt:1,updatedAt:1});
  Object.defineProperty(navigator,'onLine',{configurable:true,value:true});vi.mocked(api.request).mockResolvedValue({data:{id,status:'READY',approvedAt:new Date().toISOString()}});await syncCaptures();expect((await db.deviceCaptures.get(id))?.status).toBe('APPROVED');
 });
+it('retains the original and the retake instruction after an unsuitable photo',async()=>{
+ const id=crypto.randomUUID(),photo=new NodeBlob(['original'],{type:'image/jpeg'}) as unknown as Blob;
+ await db.deviceCaptures.put({id,scope:scopeFor(context),shopId:'shop',context,shared:false,photo,preview:photo,status:'PROCESSING',serverStatus:'QUEUED',createdAt:1,updatedAt:1});
+ Object.defineProperty(navigator,'onLine',{configurable:true,value:true});
+ vi.mocked(api.request).mockResolvedValueOnce({data:{id,status:'QUEUED'}}).mockResolvedValueOnce({data:{id,status:'QUEUED'}}).mockResolvedValueOnce({status:422,error:'Take a new photo'}).mockResolvedValueOnce({data:{id,status:'FAILED',retakeRequired:true,error:'Take a new photo'}});
+ await syncCaptures();const saved=await db.deviceCaptures.get(id);expect(saved).toMatchObject({status:'FAILED',serverStatus:'FAILED',retakeRequired:true,error:'Take a new photo'});expect(await saved?.photo.text()).toBe('original');
+});

@@ -44,10 +44,10 @@ async function syncOne(id:string,context:SyncContext){
  }else server=await request<any>(id,context);
  if(server.status==='QUEUED'){
   const result=await api.request<any>('/api/captures/'+id+'/process',{method:'POST',headers:{'X-Shop-Id':context.shopId},signal:AbortSignal.timeout(140000)},options(context));
-  if(!result.data&&result.status!==503)throw new Error(result.error||'Photo processing failed. The original is saved for retry.');
+  if(!result.data&&result.status!==503&&result.status!==422)throw new Error(result.error||'Photo processing failed. The original is saved for retry.');
   server=await request<any>(id,context);
  }
- const update:Partial<LocalCapture>={serverStatus:server.status,draft:server.draft||undefined,status:server.approvedAt?'APPROVED':server.status==='READY'?'READY':server.status==='FAILED'?'FAILED':'PROCESSING',error:server.error||undefined,updatedAt:Date.now()};
+ const update:Partial<LocalCapture>={serverStatus:server.status,retakeRequired:server.retakeRequired===true,draft:server.draft||undefined,status:server.approvedAt?'APPROVED':server.status==='READY'?'READY':server.status==='FAILED'?'FAILED':'PROCESSING',error:server.error||undefined,updatedAt:Date.now()};
  if(server.imageUrl)update.processedPhoto=await photoFor(server.imageUrl,context);
  await db.deviceCaptures.update(id,update);deviceChanged();
 }
